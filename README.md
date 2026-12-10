@@ -185,7 +185,9 @@ SUPABASE_URL=
 SUPABASE_PUBLISHABLE_KEY=
 SUPABASE_SERVICE_ROLE_KEY=        # server-only; webhook + admin tasks
 
-# Gemini (server-side only; GOOGLE_API_KEY is accepted as a fallback name)
+# Gemini — ONE key powers everything: Guard brain (trick hypotheses,
+# finding explanations, fix summaries) AND the Yarnie mascot (chat,
+# voice/live, vision, search, embeddings). Server-side only, never VITE_.
 GOOGLE_GENERATIVE_AI_API_KEY=
 
 # Guard test customers (throwaway accounts Guard attacks the shop as)

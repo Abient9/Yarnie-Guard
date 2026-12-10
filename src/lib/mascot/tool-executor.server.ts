@@ -626,7 +626,7 @@ export async function executeAuthorizedTool(params: {
       const force = Boolean(args.force);
       const { isGeminiConfiguredOnServer, embedTextOnServer } = await import("./live.server");
       if (!isGeminiConfiguredOnServer()) {
-        throw new Error("GOOGLE_API_KEY is not configured on the server.");
+        throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is not configured on the server.");
       }
       let q = supabase
         .from("products")
@@ -671,9 +671,22 @@ export async function executeAuthorizedTool(params: {
         };
       }
       const report = await runRealProbes(fetch, { triggerSource: "manual" });
+      // Gemini is Guard's brain on EVERY scan path, including chat:
+      // it thinks of the cheating tricks and explains findings in simple
+      // words (same GOOGLE_GENERATIVE_AI_API_KEY as the mascot). Falls
+      // back to the built-in list only when the key is missing/fails,
+      // and hypothesisSource says which one actually happened.
+      const { generateGuardHypotheses, explainGuardFindings } =
+        await import("@/lib/guard/guard.server");
+      const [hypotheses, explanations] = await Promise.all([
+        generateGuardHypotheses(),
+        explainGuardFindings(report),
+      ]);
       return {
         guard: true,
         configured: true,
+        hypothesisSource: hypotheses.source,
+        tricksThoughtOf: hypotheses.hypotheses.map((h) => h.title),
         target: "live",
         mode: report.mode,
         score: report.score,
@@ -687,7 +700,7 @@ export async function executeAuthorizedTool(params: {
             severity: r.test.severity,
             proof: r.proof,
             confirmed: r.confirmed,
-            explanation: r.test.explanation,
+            explanation: explanations[r.test.id] ?? r.test.explanation,
             fix: r.test.fix,
           })),
         skipped: report.skipped,

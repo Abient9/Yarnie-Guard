@@ -6,6 +6,7 @@ import {
   type FunctionDeclaration,
 } from "@google/genai";
 import type { CallerRole } from "./tool-policy";
+import { isGeminiKeyConfigured, requireGeminiKey } from "@/lib/gemini-key.server";
 
 export const GEMINI_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025";
 export const GEMINI_VISION_MODEL = "gemini-2.5-flash";
@@ -13,16 +14,12 @@ export const GEMINI_SEARCH_MODEL = "gemini-2.5-flash";
 export const GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
 
 function getServerGeminiKey(): string {
-  const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!key || !key.trim()) {
-    throw new Error("Gemini API key is not configured on the server.");
-  }
-  return key.trim();
+  // Same single key as Guard: GOOGLE_GENERATIVE_AI_API_KEY (server-only).
+  return requireGeminiKey();
 }
 
 export function isGeminiConfiguredOnServer(): boolean {
-  const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GOOGLE_API_KEY;
-  return Boolean(key && key.trim().length > 0);
+  return isGeminiKeyConfigured();
 }
 
 const CUSTOMER_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
@@ -407,7 +404,8 @@ Do not invent product dimensions, fiber, warranty, or prices.`;
         tools: [{ googleSearch: {} }],
       },
     });
-  } catch {
+  } catch (err) {
+    console.error("[gemini] primary model call failed, falling back to gemini-3.5-flash-lite:", err);
     // Fallback to flash-lite if Google Search grounding quota is exhausted
     response = await ai.models.generateContent({
       model: "gemini-3.5-flash-lite",
@@ -451,7 +449,8 @@ export async function suggestTrendingCrochetOnServer(params: { focus?: string })
         tools: [{ googleSearch: {} }],
       },
     });
-  } catch {
+  } catch (err) {
+    console.error("[gemini] primary model call failed, falling back to gemini-3.5-flash-lite:", err);
     // Fallback to flash-lite if Google Search grounding quota is exhausted
     response = await ai.models.generateContent({
       model: "gemini-3.5-flash-lite",
@@ -517,7 +516,8 @@ export async function runMascotTextTurn(params: {
           tools: params.onToolCall ? [{ functionDeclarations: declarations }] : undefined,
         },
       });
-    } catch {
+    } catch (err) {
+      console.error("[gemini] mascot text turn primary model failed, falling back to gemini-3.5-flash-lite:", err);
       return await ai.models.generateContent({
         model: "gemini-3.5-flash-lite",
         contents: contents as any,

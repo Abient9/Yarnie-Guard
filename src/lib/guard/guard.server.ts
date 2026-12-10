@@ -3,6 +3,7 @@ import { z } from "zod";
 import { GUARD_TEST_CASES } from "./cases";
 import { fixProposalFor, type GuardFixProposal } from "./fix-proposals";
 import type { GuardHypothesis, GuardScanReport, GuardTestId } from "./types";
+import { resolveGeminiKey } from "@/lib/gemini-key.server";
 
 /**
  * Gemini is Guard's brain: it reads a map of the shop, thinks of cheating
@@ -18,8 +19,8 @@ import type { GuardHypothesis, GuardScanReport, GuardTestId } from "./types";
 const GUARD_GEMINI_MODEL = "gemini-2.5-flash";
 
 function getGeminiKey(): string | null {
-  const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY || process.env.GOOGLE_API_KEY;
-  return key && key.trim() ? key.trim() : null;
+  // Same single key as the mascot: GOOGLE_GENERATIVE_AI_API_KEY.
+  return resolveGeminiKey();
 }
 
 export function isGuardGeminiConfigured(): boolean {
@@ -77,7 +78,7 @@ export function builtInHypotheses(): GuardHypothesis[] {
 
 async function askGeminiJson(prompt: string): Promise<unknown> {
   const key = getGeminiKey();
-  if (!key) throw new Error("Gemini API key is not configured on the server.");
+  if (!key) throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is not configured on the server.");
   const ai = new GoogleGenAI({ apiKey: key });
   const response = await ai.models.generateContent({
     model: GUARD_GEMINI_MODEL,
@@ -97,6 +98,9 @@ export async function generateGuardHypotheses(): Promise<{
   hypotheses: GuardHypothesis[];
 }> {
   if (!isGuardGeminiConfigured()) {
+    console.warn(
+      "[guard] GOOGLE_GENERATIVE_AI_API_KEY not set — Guard is using its built-in trick list, not Gemini. Set the key in Vercel and redeploy.",
+    );
     return { source: "built-in", hypotheses: builtInHypotheses() };
   }
   try {
@@ -119,7 +123,11 @@ Give 6-8 hypotheses, most dangerous first. Simple words, no jargon.`,
     );
     const parsed = HypothesisSchema.parse(raw);
     return { source: "gemini", hypotheses: parsed.hypotheses };
-  } catch {
+  } catch (err) {
+    // Key present but Gemini failed: log loudly server-side, then fall back
+    // to the built-in list so the scan still runs. Heading flips to
+    // "Tricks Guard thought of", which is the visible signal of this path.
+    console.error("[guard] Gemini hypothesis generation failed, using built-in tricks:", err);
     return { source: "built-in", hypotheses: builtInHypotheses() };
   }
 }
@@ -164,7 +172,8 @@ Return JSON only, shape:
       if (item.id in out) out[item.id] = item.simpleWords;
     }
     return out;
-  } catch {
+  } catch (err) {
+    console.error("[guard] Gemini finding explanations failed, using written explanations:", err);
     return fallback;
   }
 }
@@ -200,7 +209,8 @@ export async function proposeGuardFixWithGemini(
     const parsed = FixSummarySchema.parse(raw);
     // Only the summary is Gemini's; body/steps/title stay the template's.
     return { proposal: { ...template, summary: parsed.summary }, source: "gemini" };
-  } catch {
+  } catch (err) {
+    console.error("[guard] Gemini fix summary failed, using template summary:", err);
     return { proposal: template, source: "template" };
   }
 }

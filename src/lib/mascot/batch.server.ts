@@ -1,5 +1,6 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { GEMINI_VISION_MODEL } from "./live.server";
+import { requireGeminiKey } from "@/lib/gemini-key.server";
 
 export interface VisionAssetInput {
   id: string;
@@ -18,11 +19,8 @@ export interface ProposedProductGroup {
 }
 
 function getServerGeminiKey(): string {
-  const key = process.env.GOOGLE_API_KEY;
-  if (!key || !key.trim()) {
-    throw new Error("Gemini API key is not configured on the server.");
-  }
-  return key.trim();
+  // Same single key as Guard + mascot: GOOGLE_GENERATIVE_AI_API_KEY.
+  return requireGeminiKey();
 }
 
 /**
