@@ -138,6 +138,7 @@ import {
   resolveRealProbeConfig,
 } from "./probe-core";
 import { isValidGuardWebhookSecret } from "./webhook";
+import { decideRealtimeRescan, PROBE_SUPPRESSION_MS } from "./realtime-filter";
 import {
   DEMO_APPLY_EVENT_SUMMARY,
   DEMO_FLAW_TEST_IDS,
@@ -221,5 +222,132 @@ describe("Guard demo undo state (temporary)", () => {
     expect(DEMO_FLAW_TEST_IDS).toContain("price-tampering");
     expect(DEMO_FLAW_TEST_IDS).toContain("self-promotion-admin");
     expect(DEMO_FLAW_TEST_IDS).toContain("anon-order-read");
+  });
+});
+
+describe("Guard realtime rescan filter (no self-trigger loop)", () => {
+  const base = {
+    now: 100_000,
+    scanRunning: false,
+    suppressOrderEventsUntil: 0,
+    demoActionAt: 0,
+    probeProductIds: new Set<string>(),
+    probeRoleRowIds: new Set<string>(),
+  };
+
+  test("labelled Guard test orders never rescan, even outside a scan", () => {
+    const insert = decideRealtimeRescan(
+      { table: "orders", eventType: "INSERT", newRow: { shipping_name: "GUARD TEST - DELETE" } },
+      base,
+    );
+    expect(insert.rescan).toBe(false);
+    const del = decideRealtimeRescan(
+      {
+        table: "orders",
+        eventType: "DELETE",
+        oldRow: { notes: "Yarnie Guard real probe order - safe to delete." },
+      },
+      base,
+    );
+    expect(del.rescan).toBe(false);
+    const custom = decideRealtimeRescan(
+      {
+        table: "custom_orders",
+        eventType: "INSERT",
+        newRow: { description: "guard-seed-test-custom-order-a: tote" },
+      },
+      base,
+    );
+    expect(custom.rescan).toBe(false);
+  });
+
+  test("unlabelled order DELETE (id-only payload) is ignored during scan and suppression window", () => {
+    const during = decideRealtimeRescan(
+      { table: "orders", eventType: "DELETE", oldRow: { id: "abc" } },
+      { ...base, scanRunning: true },
+    );
+    expect(during.rescan).toBe(false);
+    const justAfter = decideRealtimeRescan(
+      { table: "order_items", eventType: "DELETE", oldRow: { id: "abc" } },
+      { ...base, suppressOrderEventsUntil: base.now + PROBE_SUPPRESSION_MS },
+    );
+    expect(justAfter.rescan).toBe(false);
+  });
+
+  test("real customer order outside the window still rescans", () => {
+    const decision = decideRealtimeRescan(
+      { table: "orders", eventType: "INSERT", newRow: { shipping_name: "Ayesha Khan" } },
+      base,
+    );
+    expect(decision.rescan).toBe(true);
+  });
+
+  test("real config changes rescan even inside the suppression window", () => {
+    const ctx = { ...base, scanRunning: true, suppressOrderEventsUntil: base.now + 15_000 };
+    expect(
+      decideRealtimeRescan(
+        { table: "products", eventType: "UPDATE", newRow: { id: "p1", price: 4500 } },
+        ctx,
+      ).rescan,
+    ).toBe(true);
+    expect(
+      decideRealtimeRescan({ table: "categories", eventType: "INSERT", newRow: { id: "c1" } }, ctx)
+        .rescan,
+    ).toBe(true);
+    expect(
+      decideRealtimeRescan(
+        { table: "site_settings", eventType: "UPDATE", newRow: { id: 1 } },
+        ctx,
+      ).rescan,
+    ).toBe(true);
+    expect(
+      decideRealtimeRescan(
+        { table: "user_roles", eventType: "INSERT", newRow: { id: "r1", role: "customer" } },
+        ctx,
+      ).rescan,
+    ).toBe(true);
+  });
+
+  test("probe price edit and its restore are ignored and remembered", () => {
+    const ctx = { ...base, scanRunning: true };
+    const edit = decideRealtimeRescan(
+      { table: "products", eventType: "UPDATE", newRow: { id: "p1", price: 10 } },
+      ctx,
+    );
+    expect(edit.rescan).toBe(false);
+    expect(edit.rememberProbeProductId).toBe("p1");
+    const restore = decideRealtimeRescan(
+      { table: "products", eventType: "UPDATE", newRow: { id: "p1", price: 4500 } },
+      { ...ctx, probeProductIds: new Set(["p1"]) },
+    );
+    expect(restore.rescan).toBe(false);
+  });
+
+  test("probe self-promotion insert and id-only cleanup delete are ignored", () => {
+    const ctx = { ...base, scanRunning: true };
+    const insert = decideRealtimeRescan(
+      { table: "user_roles", eventType: "INSERT", newRow: { id: "r9", role: "admin" } },
+      ctx,
+    );
+    expect(insert.rescan).toBe(false);
+    expect(insert.rememberProbeRoleRowId).toBe("r9");
+    const cleanup = decideRealtimeRescan(
+      { table: "user_roles", eventType: "DELETE", oldRow: { id: "r9" } },
+      { ...ctx, probeRoleRowIds: new Set(["r9"]) },
+    );
+    expect(cleanup.rescan).toBe(false);
+  });
+
+  test("own demo event is suppressed, real webhook still rescans", () => {
+    const demo = decideRealtimeRescan(
+      { table: "guard_events", eventType: "INSERT", newRow: { summary: DEMO_UNDO_EVENT_SUMMARY } },
+      { ...base, demoActionAt: base.now - 1000 },
+    );
+    expect(demo.rescan).toBe(false);
+    const webhook = decideRealtimeRescan(
+      { table: "guard_events", eventType: "INSERT", newRow: { summary: "Deploy finished" } },
+      { ...base, demoActionAt: base.now - 1000 },
+    );
+    expect(webhook.rescan).toBe(true);
   });
 });

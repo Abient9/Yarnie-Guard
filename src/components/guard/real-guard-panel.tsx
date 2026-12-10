@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { demoStateLabel, type GuardDemoState } from "@/lib/guard/demo-state";
+import { decideRealtimeRescan, PROBE_SUPPRESSION_MS } from "@/lib/guard/realtime-filter";
 import { fixProposalFor, type GuardFixProposal } from "@/lib/guard/fix-proposals";
 import {
   demoApplyFixes,
@@ -50,9 +51,11 @@ import { ScoreRing } from "./score-ring";
  *
  * Unlike the sandbox training demo, this attacks the shop's own live
  * Supabase backend with dedicated test accounts (server-side, admin-only).
- * It auto-runs on load, re-runs when Supabase Realtime reports a change
- * to the shop tables (or a deploy webhook lands in guard_events), and
- * queues at most one pending re-scan so scans never overlap.
+ * It runs once on load. After that, re-runs are MANUAL only: Supabase
+ * Realtime changes (or a deploy webhook in guard_events) only add to the
+ * change feed and light a "changes detected" badge — the scan re-runs
+ * only when the admin clicks "Run scan again" (or the demo Undo/Apply
+ * buttons). Guard's own probe footprints are filtered out of the feed.
  *
  * When the backend is not configured yet it says so plainly and lists the
  * missing environment variables — no fake score, no fake results.
@@ -114,9 +117,9 @@ export function RealGuardPanel({
   const [hypothesisSource, setHypothesisSource] = useState<string | null>(null);
   const [explanations, setExplanations] = useState<unknown>(null);
   const [running, setRunning] = useState(false);
-  const [runningTrigger, setRunningTrigger] = useState<GuardTriggerSource | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feed, setFeed] = useState<FeedEntry[]>([]);
+  const [changesSinceScan, setChangesSinceScan] = useState(false);
   const [proposals, setProposals] = useState<Partial<Record<GuardTestId, ProposalState>>>({});
   // TEMPORARY DEMO ONLY: Undo fixes / Apply fixes state.
   const [demoState, setDemoState] = useState<GuardDemoState>("unknown");
@@ -129,7 +132,12 @@ export function RealGuardPanel({
   const pendingRef = useRef<{ triggerSource: GuardTriggerSource; changeSummary?: string } | null>(
     null,
   );
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Probe-artifact suppression: order-table events while a scan runs and
+  // for PROBE_SUPPRESSION_MS after it finishes are Guard's own test-order
+  // cleanup, not shop changes — reacting to them loops forever.
+  const suppressOrderEventsUntilRef = useRef(0);
+  const probeProductIdsRef = useRef<Set<string>>(new Set());
+  const probeRoleRowIdsRef = useRef<Set<string>>(new Set());
   const feedIdRef = useRef(0);
   const startedRef = useRef(false);
   const onScanCompleteRef = useRef(onScanComplete);
@@ -153,8 +161,10 @@ export function RealGuardPanel({
         return;
       }
       runningRef.current = true;
+      setChangesSinceScan(false);
+      probeProductIdsRef.current = new Set();
+      probeRoleRowIdsRef.current = new Set();
       setRunning(true);
-      setRunningTrigger(triggerSource);
       setError(null);
       try {
         const result = await runRealGuardScan({
@@ -179,8 +189,11 @@ export function RealGuardPanel({
         );
       } finally {
         runningRef.current = false;
+        // Probe cleanup events can arrive just after the scan returns;
+        // keep ignoring order-table changes for a short window so the
+        // scan cannot schedule its own successor.
+        suppressOrderEventsUntilRef.current = Date.now() + PROBE_SUPPRESSION_MS;
         setRunning(false);
-        setRunningTrigger(null);
         const pending = pendingRef.current;
         pendingRef.current = null;
         if (pending) {
@@ -233,8 +246,9 @@ export function RealGuardPanel({
     }
   }
 
-  // Realtime: any change to the watched shop tables (or a deploy-webhook
-  // row in guard_events) schedules a debounced re-scan.
+  // Realtime: changes to the watched shop tables (or a deploy-webhook row
+  // in guard_events) are noted in the feed and light the badge — they
+  // NEVER auto-run a scan. Re-runs happen only on the admin's click.
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
     try {
@@ -247,30 +261,47 @@ export function RealGuardPanel({
           (payload: {
             eventType: string;
             table: string;
-            new?: { summary?: unknown } | null;
+            new?: Record<string, unknown> | null;
+            old?: Record<string, unknown> | null;
           }) => {
-            const time = new Date().toLocaleTimeString();
-            pushFeed(
-              `Change detected: ${payload.table} ${payload.eventType} ${time} — rescanning`,
+            // Never react to Guard's own probe footprints (labelled test
+            // orders, cleanup deletes, price-edit/restore, self-promotion)
+            // — that is what made rescans loop forever. Ignored events
+            // also stay out of the change feed.
+            const decision = decideRealtimeRescan(
+              {
+                table: payload.table,
+                eventType: payload.eventType,
+                newRow: payload.new ?? null,
+                oldRow: payload.old ?? null,
+              },
+              {
+                now: Date.now(),
+                scanRunning: runningRef.current,
+                suppressOrderEventsUntil: suppressOrderEventsUntilRef.current,
+                demoActionAt: demoActionAtRef.current,
+                probeProductIds: probeProductIdsRef.current,
+                probeRoleRowIds: probeRoleRowIdsRef.current,
+              },
             );
-            const isWebhook = payload.table === "guard_events";
+            if (decision.rememberProbeProductId) {
+              probeProductIdsRef.current.add(decision.rememberProbeProductId);
+            }
+            if (decision.rememberProbeRoleRowId) {
+              probeRoleRowIdsRef.current.add(decision.rememberProbeRoleRowId);
+            }
+            if (!decision.rescan) return;
+            const time = new Date().toLocaleTimeString();
             const summary =
-              isWebhook && typeof payload.new?.summary === "string" && payload.new.summary
+              payload.table === "guard_events" &&
+              typeof payload.new?.summary === "string" &&
+              payload.new.summary
                 ? payload.new.summary
                 : `${payload.table} ${payload.eventType.toLowerCase()}`;
-            // Our own demo Undo/Apply already triggers a scan directly;
-            // don't queue a duplicate from its guard_events row.
-            if (
-              isWebhook &&
-              summary.startsWith("Demo ") &&
-              Date.now() - demoActionAtRef.current < 15000
-            ) {
-              return;
-            }
-            if (debounceRef.current) clearTimeout(debounceRef.current);
-            debounceRef.current = setTimeout(() => {
-              void runScan(isWebhook ? "webhook" : "realtime", summary);
-            }, 3000);
+            pushFeed(
+              `Change detected: ${summary} ${time} — click Run scan again to re-check`,
+            );
+            setChangesSinceScan(true);
           },
         );
       }
@@ -281,7 +312,6 @@ export function RealGuardPanel({
       channel = null;
     }
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [pushFeed, runScan]);
@@ -443,15 +473,25 @@ export function RealGuardPanel({
             ) : (
               <Play className="size-4" />
             )}
-            {running ? "Scanning…" : "Run real scan"}
+            {running ? "Scanning…" : report ? "Run scan again" : "Run real scan"}
           </button>
           <p className="inline-flex items-center gap-2 text-xs text-muted-foreground">
             <Radio className="size-3.5 text-primary" />
-            {runningTrigger === "realtime" || runningTrigger === "webhook"
-              ? "Re-scanning after a detected change…"
-              : "Watching for shop changes — edits and deploys re-scan automatically."}
+            {running
+              ? "Scanning the real shop with test accounts…"
+              : "Watching for shop changes — the scan re-runs only when you click Run scan again."}
           </p>
         </div>
+
+        {changesSinceScan && !running && (
+          <p
+            role="status"
+            className="inline-flex items-center gap-2 rounded-full bg-[oklch(0.78_0.12_80)]/25 ring-1 ring-[oklch(0.68_0.15_45)]/40 px-4 py-2 text-sm font-medium"
+          >
+            <Radio className="size-4 text-[oklch(0.55_0.15_45)]" />
+            Changes detected since last scan — click Run scan again
+          </p>
+        )}
 
         <AnimatePresence initial={false}>
           {feed.length > 0 && (
@@ -659,8 +699,8 @@ export function RealGuardPanel({
               </h4>
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed max-w-2xl">
                 Every trick Guard tried as a test customer was blocked by your
-                live backend. Guard keeps watching — the next product edit,
-                role change, or deploy triggers a fresh scan automatically.
+                live backend. Guard keeps watching for changes — when one is
+                detected, click Run scan again to re-check.
               </p>
             </div>
           </motion.div>

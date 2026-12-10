@@ -48,16 +48,18 @@ Guard's real powers belong to the admin alone:
 
 ## Realtime: Guard watches the shop
 
-Guard does not wait to be asked. While the Guard Center is open it
-subscribes to Supabase Realtime (`postgres_changes`) on `products`,
-`categories`, `site_settings`, `user_roles`, `orders`, `custom_orders`,
-and `guard_events`. Any change — a price edit, a role grant, a new
-order — shows up in the feed ("Change detected: products UPDATE … —
-rescanning"), and after a 3-second debounce Guard automatically re-runs
-the real scan with trigger source `realtime`. Scans never overlap: at
-most one re-scan is queued while another is running. Each scan's trigger
-source and change summary are stored in `guard_scans`, so history shows
-not just scores but *why* each scan ran.
+While the Guard Center is open it subscribes to Supabase Realtime
+(`postgres_changes`) on `products`, `categories`, `site_settings`,
+`user_roles`, `orders`, `custom_orders`, and `guard_events`. The first
+scan runs on load; after that re-runs are **manual only** — a change
+(a price edit, a role grant, a new order) shows up in the feed and
+lights a "Changes detected since last scan — click Run scan again"
+badge, but the scan re-runs only when the admin clicks **Run scan
+again** (the demo Undo/Apply buttons also re-scan, as they are the
+admin's click). Guard's own probe footprints (labelled test orders and
+their cleanup) are filtered out so they never spam the feed or trigger
+anything. Each scan's trigger source and change summary are stored in
+`guard_scans`, so history shows not just scores but *why* each scan ran.
 
 Deploys are covered by a webhook. After each deploy, your pipeline calls:
 
@@ -71,9 +73,9 @@ curl -X POST https://your-shop.vercel.app/api/guard/rescan \
 The route verifies the secret server-side (401 if wrong or unset, 503 if
 the Supabase service env is missing), records a row in `guard_events`
 with the service role, and returns `202 { "ok": true }`. The open Guard
-Center sees the event over Realtime and re-scans with trigger source
-`webhook`. The scan itself still runs admin-only — the webhook can only
-*ask*, never scan. Wire it up as a GitHub Actions step after deploy, a
+Center sees the event over Realtime, notes it in the feed, and lights
+the "changes detected" badge for the admin to re-run manually. The scan
+itself still runs admin-only — the webhook can only *ask*, never scan. Wire it up as a GitHub Actions step after deploy, a
 Vercel deploy hook target, or any CI job that can send a header.
 
 ## The fix flow
