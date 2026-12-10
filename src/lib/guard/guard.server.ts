@@ -16,7 +16,7 @@ import { resolveGeminiKey } from "@/lib/gemini-key.server";
  * and never sent to the browser.
  */
 
-const GUARD_GEMINI_MODEL = "gemini-2.5-flash";
+const GUARD_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 function getGeminiKey(): string | null {
   // Same single key as the mascot: GOOGLE_GENERATIVE_AI_API_KEY.

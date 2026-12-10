@@ -9,8 +9,8 @@ import type { CallerRole } from "./tool-policy";
 import { isGeminiKeyConfigured, requireGeminiKey } from "@/lib/gemini-key.server";
 
 export const GEMINI_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025";
-export const GEMINI_VISION_MODEL = "gemini-2.5-flash";
-export const GEMINI_SEARCH_MODEL = "gemini-2.5-flash";
+export const GEMINI_VISION_MODEL = "gemini-3.5-flash-lite";
+export const GEMINI_SEARCH_MODEL = "gemini-3.5-flash-lite";
 export const GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
 
 function getServerGeminiKey(): string {
@@ -405,10 +405,10 @@ Do not invent product dimensions, fiber, warranty, or prices.`;
       },
     });
   } catch (err) {
-    console.error("[gemini] primary model call failed, falling back to gemini-3.5-flash-lite:", err);
-    // Fallback to flash-lite if Google Search grounding quota is exhausted
+    console.error("[gemini] search-grounded call failed, retrying without search grounding:", err);
+    // Fallback without grounding if Google Search grounding quota is exhausted
     response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
+      model: GEMINI_SEARCH_MODEL,
       contents: prompt,
     });
   }
@@ -450,10 +450,10 @@ export async function suggestTrendingCrochetOnServer(params: { focus?: string })
       },
     });
   } catch (err) {
-    console.error("[gemini] primary model call failed, falling back to gemini-3.5-flash-lite:", err);
-    // Fallback to flash-lite if Google Search grounding quota is exhausted
+    console.error("[gemini] search-grounded call failed, retrying without search grounding:", err);
+    // Fallback without grounding if Google Search grounding quota is exhausted
     response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
+      model: GEMINI_SEARCH_MODEL,
       contents: prompt,
     });
   }
@@ -506,28 +506,15 @@ export async function runMascotTextTurn(params: {
   ];
 
   const declarations = isAdmin ? ADMIN_FUNCTION_DECLARATIONS : CUSTOMER_FUNCTION_DECLARATIONS;
-  const callModel = async () => {
-    try {
-      return await ai.models.generateContent({
-        model: GEMINI_SEARCH_MODEL,
-        contents: contents as any,
-        config: {
-          systemInstruction,
-          tools: params.onToolCall ? [{ functionDeclarations: declarations }] : undefined,
-        },
-      });
-    } catch (err) {
-      console.error("[gemini] mascot text turn primary model failed, falling back to gemini-3.5-flash-lite:", err);
-      return await ai.models.generateContent({
-        model: "gemini-3.5-flash-lite",
-        contents: contents as any,
-        config: {
-          systemInstruction,
-          tools: params.onToolCall ? [{ functionDeclarations: declarations }] : undefined,
-        },
-      });
-    }
-  };
+  const callModel = async () =>
+    ai.models.generateContent({
+      model: GEMINI_SEARCH_MODEL,
+      contents: contents as any,
+      config: {
+        systemInstruction,
+        tools: params.onToolCall ? [{ functionDeclarations: declarations }] : undefined,
+      },
+    });
 
   let response = await callModel();
 
