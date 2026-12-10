@@ -225,3 +225,138 @@ export const proposeGuardFix = createServerFn({ method: "POST" })
     const { proposeGuardFixWithGemini } = await import("./guard.server");
     return proposeGuardFixWithGemini(data.testId, data.proof);
   });
+
+/* ------------------------------------------------------------------ */
+/* TEMPORARY DEMO ONLY — Undo fixes / Apply fixes                      */
+/*                                                                     */
+/* For the live hackathon demo the admin can deliberately reintroduce  */
+/* real flaws (guard_demo_undo_fixes) so Guard finds them on stage,    */
+/* then restore the secure state (guard_demo_apply_fixes). Both RPCs   */
+/* are service-role-only in Postgres; here they are additionally       */
+/* gated by the same server-side admin check as every Guard function.  */
+/* Deliberately NOT exposed as a Yarnie chat tool — button only, so    */
+/* no conversation can talk the assistant into weakening the shop.     */
+/* Remove this section (and the migration functions) before production.*/
+/* ------------------------------------------------------------------ */
+
+export interface GuardDemoActionResponse {
+  ok: boolean;
+  state: "secure" | "demo-vulnerable" | "unknown";
+  message: string;
+}
+
+type ServiceClient = {
+  rpc: (
+    fn: string,
+  ) => PromiseLike<{ data: unknown; error: { message?: string } | null }>;
+  from: (table: string) => {
+    insert: (row: Record<string, unknown>) => PromiseLike<{ error: unknown }>;
+    select: (cols: string) => {
+      in: (
+        col: string,
+        vals: string[],
+      ) => {
+        order: (
+          col: string,
+          opts: { ascending: boolean },
+        ) => {
+          limit: (n: number) => PromiseLike<{
+            data: { summary?: string }[] | null;
+            error: unknown;
+          }>;
+        };
+      };
+    };
+  };
+};
+
+async function getServiceClient(): Promise<ServiceClient> {
+  const { isPlaceholderConfig } = await import("./probe-core");
+  const missing = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"].filter((name) =>
+    isPlaceholderConfig(process.env[name]),
+  );
+  if (missing.length > 0) {
+    throw new Error(
+      `Demo undo is not configured: missing ${missing.join(", ")}. ` +
+        "Set the real Supabase service env in Vercel, apply migration " +
+        "20261210030000_guard_demo_undo.sql, then try again.",
+    );
+  }
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin as unknown as ServiceClient;
+}
+
+async function runDemoRpc(
+  rpcName: "guard_demo_undo_fixes" | "guard_demo_apply_fixes",
+  eventSummary: string,
+  successMessage: string,
+): Promise<GuardDemoActionResponse> {
+  const service = await getServiceClient();
+  const { error } = await service.rpc(rpcName);
+  if (error) {
+    throw new Error(
+      `Demo action failed (${rpcName}): ${error.message ?? "unknown error"}. ` +
+        "Has migration 20261210030000_guard_demo_undo.sql been applied to this Supabase project?",
+    );
+  }
+  // Best-effort audit/event row; also wakes other admin tabs via Realtime.
+  try {
+    await service.from("guard_events").insert({ source: "manual", summary: eventSummary });
+  } catch {
+    // Event history must not fail the demo action itself.
+  }
+  return {
+    ok: true,
+    state: rpcName === "guard_demo_undo_fixes" ? "demo-vulnerable" : "secure",
+    message: successMessage,
+  };
+}
+
+export const demoUndoFixes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<GuardDemoActionResponse> => {
+    await requireAdmin(context as unknown as SupabaseContext);
+    const { DEMO_UNDO_EVENT_SUMMARY } = await import("./demo-state");
+    return runDemoRpc(
+      "guard_demo_undo_fixes",
+      DEMO_UNDO_EVENT_SUMMARY,
+      "Demo undo done: the flaws are real again on the live shop. Run the scan to show Guard finding them, then Apply fixes & re-test.",
+    );
+  });
+
+export const demoApplyFixes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<GuardDemoActionResponse> => {
+    await requireAdmin(context as unknown as SupabaseContext);
+    const { DEMO_APPLY_EVENT_SUMMARY } = await import("./demo-state");
+    return runDemoRpc(
+      "guard_demo_apply_fixes",
+      DEMO_APPLY_EVENT_SUMMARY,
+      "Fixes applied: secure state restored. Re-testing to prove the score recovered.",
+    );
+  });
+
+/** Latest demo state from guard_events, for the warning banner on load. */
+export const getGuardDemoState = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<GuardDemoActionResponse> => {
+    await requireAdmin(context as unknown as SupabaseContext);
+    const { DEMO_APPLY_EVENT_SUMMARY, DEMO_UNDO_EVENT_SUMMARY, demoStateFromEventSummary } =
+      await import("./demo-state");
+    try {
+      const service = await getServiceClient();
+      const { data, error } = await service
+        .from("guard_events")
+        .select("summary")
+        .in("summary", [DEMO_UNDO_EVENT_SUMMARY, DEMO_APPLY_EVENT_SUMMARY])
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (error || !data || data.length === 0) {
+        return { ok: true, state: "unknown", message: "No demo action recorded yet." };
+      }
+      const state = demoStateFromEventSummary(data[0]?.summary);
+      return { ok: true, state, message: data[0]?.summary ?? "" };
+    } catch {
+      return { ok: true, state: "unknown", message: "Demo state could not be read." };
+    }
+  });

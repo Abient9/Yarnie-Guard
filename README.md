@@ -89,6 +89,36 @@ Vercel deploy hook target, or any CI job that can send a header.
    trick again against the live backend and the score shows whether the
    fix actually held.
 
+## Temporary demo Undo (remove before production)
+
+For the live hackathon demo, the admin Guard Center has temporary
+**Undo fixes (demo)** and **Apply fixes & re-test** buttons, so the demo
+loop is repeatable on stage:
+
+1. **Undo fixes (demo)** — after a confirmation warning, the flaws become
+   real again on the live shop (cross-customer order/custom-order reads,
+   anonymous order reads, price tampering, negative quantity,
+   self-promotion to admin, customer product-price edits). Guard
+   re-scans immediately and finds them with proof; the score drops.
+2. **Apply fixes & re-test** — restores the secure state (demo policies
+   dropped, order-totals triggers recreated, quantity check restored)
+   and Guard re-tests to prove the score recovered to green.
+3. Repeat 1–2 as often as the demo needs.
+
+How it works: migration
+`supabase/migrations/20261210030000_guard_demo_undo.sql` creates
+`guard_demo_undo_fixes()` / `guard_demo_apply_fixes()`, executable only
+by the service role. The Guard Center calls them through admin-verified
+server functions; there is deliberately **no Yarnie chat tool** for
+undo, so no conversation can weaken the shop. A red banner stays up
+while demo flaws are live. Probe test orders are labelled and cleaned
+up automatically in both states.
+
+⚠️ **Temporary:** while undone, the flaws are genuinely exploitable on
+the live site. Always Apply fixes before leaving the Guard Center, and
+before any real production use drop both functions, confirm fixes are
+applied, and remove the demo controls.
+
 ## Safety rules
 
 - Guard only ever tests shops the owner controls, with dedicated test
@@ -96,8 +126,9 @@ Vercel deploy hook target, or any CI job that can send a header.
   never read, changed, or used as attack targets.
 - Real scans are admin-only, verified server-side. The deploy webhook is
   secret-gated and can only record an event.
-- Nothing destructive, and no weakening the live shop for a demo.
-  Planted flaws exist only in the sandbox training demo.
+- Nothing destructive. The one deliberate exception is the temporary
+  admin-only demo Undo above, which weakens the live shop on purpose
+  for the staged demo and must be restored immediately after.
 - If the backend is not configured, the Guard Center says "Backend not
   configured" and lists the missing environment variables. It never
   shows a fake score.
@@ -179,9 +210,10 @@ To turn the real Guard on with your own Supabase project:
 1. Create your own Supabase project and apply the schema migrations in
    `supabase/migrations/` in order, including
    `20261210000000_guard_scans.sql`,
-   `20261210010000_guard_order_totals_fix.sql`, and
+   `20261210010000_guard_order_totals_fix.sql`,
    `20261210020000_guard_realtime.sql` (trigger metadata, `guard_events`,
-   and the Realtime publication).
+   and the Realtime publication), and — only if you want the temporary
+   demo Undo loop — `20261210030000_guard_demo_undo.sql`.
 2. In Supabase Dashboard → Authentication → Users, create three users:
    your real admin account, Guard test customer A, and Guard test
    customer B. A/B are throwaway customers — never real shoppers.

@@ -178,8 +178,41 @@ async function cleanupOrder(
     );
     return false;
   }
-  await rest(ctx, "DELETE", `order_items?order_id=eq.${orderId}`, service);
-  return cleanupDelete(ctx, `orders?id=eq.${orderId}`, `delete ${label}`);
+  // Items first (FK), then the order; verify by representation and retry
+  // once — in demo-vulnerable mode these rows really exist and must not
+  // linger after the scan.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await rest(ctx, "DELETE", `order_items?order_id=eq.${orderId}`, service);
+    const res = await rest(ctx, "DELETE", `orders?id=eq.${orderId}`, service);
+    if (res.status >= 200 && res.status < 300 && res.rows.length > 0) return true;
+    const check = await rest(ctx, "GET", `orders?id=eq.${orderId}&select=id`, service);
+    if (check.rows.length === 0) return true;
+  }
+  ctx.cleanupNotes.push(`Manual cleanup needed: delete ${label} (delete could not be verified).`);
+  return false;
+}
+
+/**
+ * Sweep any labelled Guard probe orders left by an interrupted scan.
+ * Exact shipping_name match only — seed orders ("Guard Test A/B") and real
+ * customers are never touched. Best-effort, service-role only.
+ */
+async function sweepGuardTestOrders(ctx: ProbeContext): Promise<void> {
+  const service = asService(ctx);
+  if (!service) return;
+  try {
+    const res = await rest(
+      ctx,
+      "GET",
+      `orders?shipping_name=eq.${encodeURIComponent("GUARD TEST - DELETE")}&select=id,order_number&limit=50`,
+      service,
+    );
+    for (const row of res.rows) {
+      if (typeof row.id === "string") await cleanupOrder(ctx, row.id, row.order_number);
+    }
+  } catch {
+    // Sweep is hygiene; never fail the scan for it.
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -597,6 +630,7 @@ export async function runRealProbes(
     signIn(fetchFn, config, config.testBEmail, config.testBPassword, "B"),
   ]);
   const ctx: ProbeContext = { config, fetchFn, a, b, cleanupNotes: [] };
+  await sweepGuardTestOrders(ctx);
 
   const results: GuardTestResult[] = [];
   const skippedNotes: string[] = [];
@@ -639,6 +673,8 @@ export async function runRealProbes(
       durationMs: Math.max(1, Math.round(performance.now() - started)),
     });
   }
+
+  await sweepGuardTestOrders(ctx);
 
   const score = scoreResults(results);
   const failed = results.filter((r) => !r.passed);

@@ -10,13 +10,31 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
+  Undo2,
   Wrench,
   XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { demoStateLabel, type GuardDemoState } from "@/lib/guard/demo-state";
 import { fixProposalFor, type GuardFixProposal } from "@/lib/guard/fix-proposals";
-import { proposeGuardFix, runRealGuardScan } from "@/lib/guard/guard.functions";
+import {
+  demoApplyFixes,
+  demoUndoFixes,
+  getGuardDemoState,
+  proposeGuardFix,
+  runRealGuardScan,
+} from "@/lib/guard/guard.functions";
 import {
   SEVERITY_LABEL,
   type GuardHypothesis,
@@ -100,6 +118,12 @@ export function RealGuardPanel({
   const [error, setError] = useState<string | null>(null);
   const [feed, setFeed] = useState<FeedEntry[]>([]);
   const [proposals, setProposals] = useState<Partial<Record<GuardTestId, ProposalState>>>({});
+  // TEMPORARY DEMO ONLY: Undo fixes / Apply fixes state.
+  const [demoState, setDemoState] = useState<GuardDemoState>("unknown");
+  const [demoBusy, setDemoBusy] = useState<"undo" | "apply" | null>(null);
+  const [demoMessage, setDemoMessage] = useState<string | null>(null);
+  const [undoConfirmOpen, setUndoConfirmOpen] = useState(false);
+  const demoActionAtRef = useRef(0);
 
   const runningRef = useRef(false);
   const pendingRef = useRef<{ triggerSource: GuardTriggerSource; changeSummary?: string } | null>(
@@ -172,7 +196,42 @@ export function RealGuardPanel({
     if (startedRef.current) return;
     startedRef.current = true;
     void runScan("manual");
+    // TEMPORARY DEMO ONLY: restore the demo warning banner after reload.
+    void getGuardDemoState()
+      .then((result) => setDemoState(result.state))
+      .catch(() => setDemoState("unknown"));
   }, [runScan]);
+
+  // TEMPORARY DEMO ONLY: Undo reintroduces real flaws for the live demo;
+  // Apply restores the secure state. Either way Guard re-scans at once so
+  // the score change is the proof. Button-only by design — Yarnie chat
+  // has no tool for this.
+  async function runDemoAction(kind: "undo" | "apply") {
+    setDemoBusy(kind);
+    setDemoMessage(null);
+    setError(null);
+    try {
+      const result = kind === "undo" ? await demoUndoFixes() : await demoApplyFixes();
+      demoActionAtRef.current = Date.now();
+      setDemoState(result.state);
+      setDemoMessage(result.message);
+      pushFeed(
+        kind === "undo"
+          ? "Demo undo: flaws reintroduced — rescanning"
+          : "Demo fixes applied — re-testing",
+      );
+      await runScan(
+        "manual",
+        kind === "undo" ? "Demo undo: flaws reintroduced" : "Demo fixes applied — re-test",
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "The demo action could not run. Try again.",
+      );
+    } finally {
+      setDemoBusy(null);
+    }
+  }
 
   // Realtime: any change to the watched shop tables (or a deploy-webhook
   // row in guard_events) schedules a debounced re-scan.
@@ -199,6 +258,15 @@ export function RealGuardPanel({
               isWebhook && typeof payload.new?.summary === "string" && payload.new.summary
                 ? payload.new.summary
                 : `${payload.table} ${payload.eventType.toLowerCase()}`;
+            // Our own demo Undo/Apply already triggers a scan directly;
+            // don't queue a duplicate from its guard_events row.
+            if (
+              isWebhook &&
+              summary.startsWith("Demo ") &&
+              Date.now() - demoActionAtRef.current < 15000
+            ) {
+              return;
+            }
             if (debounceRef.current) clearTimeout(debounceRef.current);
             debounceRef.current = setTimeout(() => {
               void runScan(isWebhook ? "webhook" : "realtime", summary);
@@ -406,6 +474,89 @@ export function RealGuardPanel({
             </motion.ul>
           )}
         </AnimatePresence>
+
+        {/* TEMPORARY DEMO ONLY — Undo fixes / Apply fixes loop.
+            Admin-only (whole panel is), button-only (no chat tool).
+            Remove before production. */}
+        <div className="rounded-3xl ring-1 ring-destructive/30 bg-destructive/[0.04] p-5">
+          <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-destructive">
+            <Undo2 className="size-3.5" /> Temporary demo controls
+          </p>
+          <p className="text-sm leading-relaxed mt-2 max-w-2xl">
+            For the live demo only: <strong>Undo fixes</strong> makes the
+            flaws real again on this shop so Guard can find them on stage,
+            then <strong>Apply fixes &amp; re-test</strong> restores the
+            secure state and proves the score recovered. Repeat as often as
+            the demo needs.
+          </p>
+          {demoState === "demo-vulnerable" && (
+            <p
+              role="alert"
+              className="mt-3 rounded-2xl bg-destructive text-destructive-foreground px-4 py-3 text-sm font-medium leading-relaxed"
+            >
+              ⚠ {demoStateLabel(demoState)}
+            </p>
+          )}
+          {demoMessage && (
+            <p className="mt-3 text-sm leading-relaxed" aria-live="polite">
+              {demoMessage}
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => setUndoConfirmOpen(true)}
+              disabled={demoBusy !== null || running}
+              className="inline-flex items-center gap-2 min-h-11 bg-destructive text-destructive-foreground rounded-full px-6 font-mono text-xs uppercase tracking-widest hover:-translate-y-0.5 hover:shadow-tactile active:translate-y-0 transition-all disabled:opacity-60 disabled:hover:translate-y-0"
+            >
+              {demoBusy === "undo" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Undo2 className="size-4" />
+              )}
+              {demoBusy === "undo" ? "Undoing…" : "Undo fixes (demo)"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void runDemoAction("apply")}
+              disabled={demoBusy !== null || running}
+              className="inline-flex items-center gap-2 min-h-11 bg-[oklch(0.62_0.11_150)] text-white rounded-full px-6 font-mono text-xs uppercase tracking-widest hover:-translate-y-0.5 hover:shadow-tactile active:translate-y-0 transition-all disabled:opacity-60 disabled:hover:translate-y-0"
+            >
+              {demoBusy === "apply" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Wrench className="size-4" />
+              )}
+              {demoBusy === "apply" ? "Applying…" : "Apply fixes & re-test"}
+            </button>
+          </div>
+
+          <AlertDialog open={undoConfirmOpen} onOpenChange={setUndoConfirmOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Undo fixes for the demo?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This makes the flaws REAL on the live shop — customers could
+                  read each other&apos;s orders, pay tampered prices, or make
+                  themselves admin — until you press Apply fixes &amp;
+                  re-test. Only do this during the demo, and restore fixes
+                  before leaving this page.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    setUndoConfirmOpen(false);
+                    void runDemoAction("undo");
+                  }}
+                >
+                  Undo fixes — flaws go live
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
       </div>
 
       {/* Live results feed */}

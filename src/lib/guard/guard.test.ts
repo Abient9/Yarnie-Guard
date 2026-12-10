@@ -138,6 +138,13 @@ import {
   resolveRealProbeConfig,
 } from "./probe-core";
 import { isValidGuardWebhookSecret } from "./webhook";
+import {
+  DEMO_APPLY_EVENT_SUMMARY,
+  DEMO_FLAW_TEST_IDS,
+  DEMO_UNDO_EVENT_SUMMARY,
+  demoStateFromEventSummary,
+  demoStateLabel,
+} from "./demo-state";
 
 describe("Guard admin gating", () => {
   test("only admins see panel, nav and full home panel", () => {
@@ -196,5 +203,23 @@ describe("Guard webhook secret", () => {
     expect(isValidGuardWebhookSecret("s3cret", undefined)).toBe(false);
     expect(isValidGuardWebhookSecret(null, "s3cret")).toBe(false);
     expect(isValidGuardWebhookSecret("", "")).toBe(false);
+  });
+});
+
+describe("Guard demo undo state (temporary)", () => {
+  test("event summaries map to demo state; anything else is unknown", () => {
+    expect(demoStateFromEventSummary(DEMO_UNDO_EVENT_SUMMARY)).toBe("demo-vulnerable");
+    expect(demoStateFromEventSummary(DEMO_APPLY_EVENT_SUMMARY)).toBe("secure");
+    expect(demoStateFromEventSummary("Deployed main")).toBe("unknown");
+    expect(demoStateFromEventSummary(null)).toBe("unknown");
+    expect(demoStateFromEventSummary(undefined)).toBe("unknown");
+  });
+
+  test("vulnerable label warns flaws are live; flaw ids cover demo probes", () => {
+    expect(demoStateLabel("demo-vulnerable")).toContain("LIVE");
+    expect(demoStateLabel("secure")).toContain("Secure");
+    expect(DEMO_FLAW_TEST_IDS).toContain("price-tampering");
+    expect(DEMO_FLAW_TEST_IDS).toContain("self-promotion-admin");
+    expect(DEMO_FLAW_TEST_IDS).toContain("anon-order-read");
   });
 });
