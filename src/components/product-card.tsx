@@ -29,7 +29,7 @@ export function ProductCard({ product, delay = 0 }: { product: ProductCardData; 
       <Link
         to="/shop/$slug"
         params={{ slug: product.slug }}
-        className="group block"
+        className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
         <div className="relative aspect-[3/4] mb-3 overflow-hidden rounded-2xl bg-muted ring-1 ring-border transition-all duration-300 group-hover:shadow-tactile group-hover:ring-primary/40">
           {img ? (
@@ -72,14 +72,14 @@ export function ProductCard({ product, delay = 0 }: { product: ProductCardData; 
             </span>
           )}
         </div>
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex items-baseline justify-between gap-3 px-0.5">
           <p className="font-display text-xl leading-none group-hover:text-primary transition-colors truncate">
             {product.name}
           </p>
+          <p className="font-mono text-xs font-medium text-primary-deep tabular-nums shrink-0">
+            {formatPKR(product.price)}
+          </p>
         </div>
-        <p className="font-mono text-xs text-muted-foreground mt-1.5">
-          {formatPKR(product.price)}
-        </p>
       </Link>
     </motion.div>
   );

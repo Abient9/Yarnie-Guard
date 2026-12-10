@@ -47,6 +47,7 @@ export function SiteHeader() {
           <HeaderLink to="/" exact>Home</HeaderLink>
           <HeaderLink to="/shop">Shop</HeaderLink>
           <HeaderLink to="/custom-order">Custom</HeaderLink>
+          <HeaderLink to="/guard">Guard</HeaderLink>
           {user && <HeaderLink to="/account">Account</HeaderLink>}
           {isAdmin && (
             <Link

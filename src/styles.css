@@ -172,6 +172,36 @@
     background-color: var(--color-primary);
     color: var(--color-primary-foreground);
   }
+
+  /* Visible, on-brand keyboard focus everywhere. */
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Quiet scrollbar in the shop palette. */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--color-background); }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--color-primary) 45%, var(--color-background));
+    border-radius: 999px;
+    border: 2px solid var(--color-background);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--color-primary) 70%, var(--color-background));
+  }
+
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .animate-reveal, .animate-fade, .animate-float, .animate-yarn-spin,
+  .animate-pulse-ring, .animate-bounce-in, .skeleton-shimmer {
+    animation: none !important;
+  }
 }
 
 @keyframes slide-up {

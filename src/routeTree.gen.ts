@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as CustomOrderRouteImport } from './routes/custom-order'
+import { Route as GuardRouteImport } from './routes/guard'
 import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedCheckoutRouteImport } from './routes/_authenticated/checkout'
@@ -24,6 +25,7 @@ import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminAiStudioRouteImport } from './routes/_authenticated/admin.ai-studio'
 import { Route as AuthenticatedAdminCategoriesRouteImport } from './routes/_authenticated/admin.categories'
 import { Route as AuthenticatedAdminCustomOrdersRouteImport } from './routes/_authenticated/admin.custom-orders'
+import { Route as AuthenticatedAdminGuardRouteImport } from './routes/_authenticated/admin.guard'
 import { Route as AuthenticatedAdminOrdersRouteImport } from './routes/_authenticated/admin.orders'
 import { Route as AuthenticatedAdminProductsRouteImport } from './routes/_authenticated/admin.products'
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin.settings'
@@ -52,6 +54,11 @@ const CartRoute = CartRouteImport.update({
 const CustomOrderRoute = CustomOrderRouteImport.update({
   id: '/custom-order',
   path: '/custom-order',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuardRoute = GuardRouteImport.update({
+  id: '/guard',
+  path: '/guard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAccountRoute = AuthenticatedAccountRouteImport.update({
@@ -108,6 +115,11 @@ const AuthenticatedAdminCustomOrdersRoute =
     path: '/custom-orders',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
+const AuthenticatedAdminGuardRoute = AuthenticatedAdminGuardRouteImport.update({
+  id: '/guard',
+  path: '/guard',
+  getParentRoute: () => AuthenticatedAdminRoute,
+} as any)
 const AuthenticatedAdminOrdersRoute =
   AuthenticatedAdminOrdersRouteImport.update({
     id: '/orders',
@@ -144,6 +156,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/cart': typeof CartRoute
   '/custom-order': typeof CustomOrderRoute
+  '/guard': typeof GuardRoute
   '/account': typeof AuthenticatedAccountRoute
   '/admin': typeof AuthenticatedAdminRouteWithChildren
   '/checkout': typeof AuthenticatedCheckoutRoute
@@ -153,6 +166,7 @@ export interface FileRoutesByFullPath {
   '/admin/ai-studio': typeof AuthenticatedAdminAiStudioRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/custom-orders': typeof AuthenticatedAdminCustomOrdersRoute
+  '/admin/guard': typeof AuthenticatedAdminGuardRoute
   '/admin/orders': typeof AuthenticatedAdminOrdersRoute
   '/admin/products': typeof AuthenticatedAdminProductsRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
@@ -165,6 +179,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/cart': typeof CartRoute
   '/custom-order': typeof CustomOrderRoute
+  '/guard': typeof GuardRoute
   '/account': typeof AuthenticatedAccountRoute
   '/checkout': typeof AuthenticatedCheckoutRoute
   '/custom-order-new': typeof AuthenticatedCustomOrderNewRoute
@@ -173,6 +188,7 @@ export interface FileRoutesByTo {
   '/admin/ai-studio': typeof AuthenticatedAdminAiStudioRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/custom-orders': typeof AuthenticatedAdminCustomOrdersRoute
+  '/admin/guard': typeof AuthenticatedAdminGuardRoute
   '/admin/orders': typeof AuthenticatedAdminOrdersRoute
   '/admin/products': typeof AuthenticatedAdminProductsRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
@@ -187,6 +203,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/cart': typeof CartRoute
   '/custom-order': typeof CustomOrderRoute
+  '/guard': typeof GuardRoute
   '/_authenticated/account': typeof AuthenticatedAccountRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRouteWithChildren
   '/_authenticated/checkout': typeof AuthenticatedCheckoutRoute
@@ -196,6 +213,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/ai-studio': typeof AuthenticatedAdminAiStudioRoute
   '/_authenticated/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/_authenticated/admin/custom-orders': typeof AuthenticatedAdminCustomOrdersRoute
+  '/_authenticated/admin/guard': typeof AuthenticatedAdminGuardRoute
   '/_authenticated/admin/orders': typeof AuthenticatedAdminOrdersRoute
   '/_authenticated/admin/products': typeof AuthenticatedAdminProductsRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
@@ -210,6 +228,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/cart'
     | '/custom-order'
+    | '/guard'
     | '/account'
     | '/admin'
     | '/checkout'
@@ -219,6 +238,7 @@ export interface FileRouteTypes {
     | '/admin/ai-studio'
     | '/admin/categories'
     | '/admin/custom-orders'
+    | '/admin/guard'
     | '/admin/orders'
     | '/admin/products'
     | '/admin/settings'
@@ -231,6 +251,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/cart'
     | '/custom-order'
+    | '/guard'
     | '/account'
     | '/checkout'
     | '/custom-order-new'
@@ -239,6 +260,7 @@ export interface FileRouteTypes {
     | '/admin/ai-studio'
     | '/admin/categories'
     | '/admin/custom-orders'
+    | '/admin/guard'
     | '/admin/orders'
     | '/admin/products'
     | '/admin/settings'
@@ -252,6 +274,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/cart'
     | '/custom-order'
+    | '/guard'
     | '/_authenticated/account'
     | '/_authenticated/admin'
     | '/_authenticated/checkout'
@@ -261,6 +284,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/ai-studio'
     | '/_authenticated/admin/categories'
     | '/_authenticated/admin/custom-orders'
+    | '/_authenticated/admin/guard'
     | '/_authenticated/admin/orders'
     | '/_authenticated/admin/products'
     | '/_authenticated/admin/settings'
@@ -275,6 +299,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   CartRoute: typeof CartRoute
   CustomOrderRoute: typeof CustomOrderRoute
+  GuardRoute: typeof GuardRoute
   ShopSlugRoute: typeof ShopSlugRoute
   ShopIndexRoute: typeof ShopIndexRoute
 }
@@ -314,6 +339,13 @@ declare module '@tanstack/react-router' {
       path: '/custom-order'
       fullPath: '/custom-order'
       preLoaderRoute: typeof CustomOrderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guard': {
+      id: '/guard'
+      path: '/guard'
+      fullPath: '/guard'
+      preLoaderRoute: typeof GuardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/account': {
@@ -386,6 +418,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminCustomOrdersRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
+    '/_authenticated/admin/guard': {
+      id: '/_authenticated/admin/guard'
+      path: '/guard'
+      fullPath: '/admin/guard'
+      preLoaderRoute: typeof AuthenticatedAdminGuardRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
     '/_authenticated/admin/orders': {
       id: '/_authenticated/admin/orders'
       path: '/orders'
@@ -428,6 +467,7 @@ interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminAiStudioRoute: typeof AuthenticatedAdminAiStudioRoute
   AuthenticatedAdminCategoriesRoute: typeof AuthenticatedAdminCategoriesRoute
   AuthenticatedAdminCustomOrdersRoute: typeof AuthenticatedAdminCustomOrdersRoute
+  AuthenticatedAdminGuardRoute: typeof AuthenticatedAdminGuardRoute
   AuthenticatedAdminOrdersRoute: typeof AuthenticatedAdminOrdersRoute
   AuthenticatedAdminProductsRoute: typeof AuthenticatedAdminProductsRoute
   AuthenticatedAdminSettingsRoute: typeof AuthenticatedAdminSettingsRoute
@@ -438,6 +478,7 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminAiStudioRoute: AuthenticatedAdminAiStudioRoute,
   AuthenticatedAdminCategoriesRoute: AuthenticatedAdminCategoriesRoute,
   AuthenticatedAdminCustomOrdersRoute: AuthenticatedAdminCustomOrdersRoute,
+  AuthenticatedAdminGuardRoute: AuthenticatedAdminGuardRoute,
   AuthenticatedAdminOrdersRoute: AuthenticatedAdminOrdersRoute,
   AuthenticatedAdminProductsRoute: AuthenticatedAdminProductsRoute,
   AuthenticatedAdminSettingsRoute: AuthenticatedAdminSettingsRoute,
@@ -475,6 +516,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   CartRoute: CartRoute,
   CustomOrderRoute: CustomOrderRoute,
+  GuardRoute: GuardRoute,
   ShopSlugRoute: ShopSlugRoute,
   ShopIndexRoute: ShopIndexRoute,
 }

@@ -1,6 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { ArrowRight, Sparkles, Heart, Truck, MessageCircle, FileText, Package, Quote, Star } from "lucide-react";
+import { ArrowRight, Sparkles, Heart, Truck, MessageCircle, FileText, Package, Quote, Star, ShieldCheck, Play } from "lucide-react";
+import { useMemo } from "react";
+import { ScoreRing } from "@/components/guard/score-ring";
+import { Reveal, StaggerGroup, StaggerItem } from "@/components/motion/reveal";
+import { runGuardScan } from "@/lib/guard/engine";
+import { GUARD_TEST_CASES } from "@/lib/guard/cases";
 import { supabase } from "@/integrations/supabase/client";
 import { ProductCard } from "@/components/product-card";
 import { CategoryMarquee } from "@/components/category-marquee";
@@ -56,6 +61,7 @@ export const Route = createFileRoute("/")({
 });
 
 function HomePage() {
+  const guardReport = useMemo(() => runGuardScan("fixed"), []);
   const initial = Route.useLoaderData();
   const { data: featured } = useQuery({ ...featuredQueryOptions, initialData: initial.featured });
   const { data: categories } = useQuery({ ...homeCategoriesQueryOptions, initialData: initial.categories });
@@ -113,6 +119,30 @@ function HomePage() {
                 <Sparkles className="size-4" /> Custom order
               </Link>
             </div>
+
+            {/* Yarnie Guard spotlight */}
+            <div className="mt-8 max-w-xl rounded-3xl bg-card/90 ring-1 ring-border shadow-tactile p-5 flex items-center gap-5">
+              <ScoreRing score={guardReport.score} size={92} label="Yarnie Guard sandbox score" />
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-primary">
+                  <ShieldCheck className="size-3.5" /> Yarnie Guard on duty
+                </p>
+                <p className="font-display text-2xl leading-tight mt-1.5">
+                  Yarnie doesn't just help you shop. She guards the store.
+                </p>
+                <p className="text-xs text-muted-foreground leading-relaxed mt-1.5">
+                  {guardReport.passedCount} cheating tricks tried on a sandbox copy of
+                  the shop — {guardReport.passedCount} blocked.
+                </p>
+                <Link
+                  to="/guard"
+                  className="group inline-flex items-center gap-2 mt-3 min-h-11 bg-foreground text-background rounded-full px-5 font-mono text-[10px] uppercase tracking-widest hover:bg-primary hover:-translate-y-0.5 hover:shadow-tactile transition-all"
+                >
+                  <Play className="size-3.5" /> Watch Guard check
+                  <ArrowRight className="size-3.5 group-hover:translate-x-0.5 transition-transform" />
+                </Link>
+              </div>
+            </div>
           </div>
 
           {/* Yarn Sisters banner */}
@@ -133,10 +163,11 @@ function HomePage() {
 
       {/* Value strip */}
       <section className="relative border-y border-border bg-card">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid grid-cols-3 gap-4 text-center sm:text-left">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid grid-cols-2 lg:grid-cols-4 gap-4 text-center sm:text-left">
           <ValueItem icon={<Heart className="size-4" />} title="Handmade" text="Every piece is unique" />
           <ValueItem icon={<Truck className="size-4" />} title="Pakistan-wide" text="Flat PKR 250 shipping" />
           <ValueItem icon={<Sparkles className="size-4" />} title="Custom orders" text="Made to your specs" />
+          <ValueItem icon={<ShieldCheck className="size-4" />} title="Guard on duty" text="Yarnie protects the store" />
         </div>
       </section>
 
@@ -188,6 +219,60 @@ function HomePage() {
         </section>
       )}
 
+
+      {/* Yarnie Guard */}
+      <section className="relative px-4 sm:px-6 max-w-6xl mx-auto pt-20">
+        <Reveal>
+          <div className="bg-foreground text-background rounded-[2rem] p-8 sm:p-12 relative overflow-hidden shadow-tactile">
+            <div className="absolute -top-28 -left-28 w-80 h-80 rounded-full bg-accent/25 blur-3xl pointer-events-none" />
+            <div className="absolute -bottom-28 -right-20 w-80 h-80 rounded-full bg-primary/40 blur-3xl pointer-events-none" />
+            <div className="relative z-10">
+              <div className="flex flex-wrap items-end justify-between gap-6">
+                <div className="max-w-2xl">
+                  <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-accent">
+                    <ShieldCheck className="size-4" /> Yarnie Guard
+                  </p>
+                  <h2 className="font-display text-4xl sm:text-5xl uppercase leading-[0.95] mt-3">
+                    Soft yarn.
+                    <br />
+                    <span className="text-accent">Strong guard.</span>
+                  </h2>
+                  <p className="text-sm sm:text-base opacity-85 leading-relaxed mt-4 max-w-xl">
+                    Our assistant Yarnie has a second job. She thinks like a
+                    cheater, safely tries the tricks on a sandbox copy of the
+                    shop, and reports every weakness in simple words — before
+                    a real attacker finds it.
+                  </p>
+                </div>
+                <Link
+                  to="/guard"
+                  className="group inline-flex items-center gap-2 min-h-11 bg-primary text-primary-foreground font-mono text-xs uppercase tracking-widest px-6 py-3.5 rounded-full hover:bg-accent hover:text-accent-foreground hover:-translate-y-0.5 hover:shadow-glow transition-all"
+                >
+                  <Play className="size-4" /> Watch her work
+                  <ArrowRight className="size-4 group-hover:translate-x-1 transition-transform" />
+                </Link>
+              </div>
+
+              <StaggerGroup className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-10">
+                {GUARD_TEST_CASES.slice(0, 4).map((test) => (
+                  <StaggerItem key={test.id}>
+                    <article className="group h-full rounded-3xl bg-background/[0.07] ring-1 ring-background/15 p-5 hover:bg-background/[0.12] hover:-translate-y-1 transition-all">
+                      <ShieldCheck className="size-5 text-accent" />
+                      <h3 className="font-display text-xl uppercase leading-tight mt-4">
+                        {test.title}
+                      </h3>
+                      <p className="text-xs opacity-75 leading-relaxed mt-2">{test.trick}</p>
+                      <p className="font-mono text-[9px] uppercase tracking-widest text-accent mt-4">
+                        Blocked on the patched shop
+                      </p>
+                    </article>
+                  </StaggerItem>
+                ))}
+              </StaggerGroup>
+            </div>
+          </div>
+        </Reveal>
+      </section>
 
       {/* How custom orders work */}
       <section className="relative px-4 sm:px-6 max-w-6xl mx-auto pt-20">

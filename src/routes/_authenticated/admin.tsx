@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, redirect, Link, useRouterState } from "@tanstack/react-router";
-import { LayoutDashboard, Package, ShoppingBag, Sparkles, Settings, Tags, Bot } from "lucide-react";
+import { LayoutDashboard, Package, ShoppingBag, Sparkles, Settings, Tags, Bot, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -36,6 +36,7 @@ const NAV: Array<{ to: string; label: string; icon: typeof LayoutDashboard; exac
   { to: "/admin/orders", label: "Orders", icon: ShoppingBag },
   { to: "/admin/custom-orders", label: "Custom", icon: Sparkles },
   { to: "/admin/ai-studio", label: "AI Studio", icon: Bot },
+  { to: "/admin/guard", label: "Guard", icon: ShieldCheck },
   { to: "/admin/settings", label: "Settings", icon: Settings },
 ];
 

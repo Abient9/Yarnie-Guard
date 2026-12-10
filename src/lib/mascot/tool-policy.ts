@@ -36,6 +36,7 @@ export const TOOL_ALLOWLIST = [
   "proposeOrderStatus",
   "proposeCustomQuote",
   "syncProductEmbeddings",
+  "runGuardScan",
 ] as const;
 
 export type AllowedToolName = (typeof TOOL_ALLOWLIST)[number];
@@ -59,6 +60,7 @@ const ADMIN_ONLY_TOOLS = new Set<AllowedToolName>([
   "proposeOrderStatus",
   "proposeCustomQuote",
   "syncProductEmbeddings",
+  "runGuardScan",
 ]);
 
 const SIGNED_IN_CUSTOMER_TOOLS = new Set<AllowedToolName>([

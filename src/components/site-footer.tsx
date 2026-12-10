@@ -19,8 +19,8 @@ export function SiteFooter() {
           </div>
           <p className="font-script text-2xl text-primary-deep mt-3">crocheting our way, together.</p>
           <p className="text-sm text-muted-foreground mt-4 max-w-sm">
-            Sister-made crochet from Pakistan. Every stitch is a small act of patience.
-            for you, your home, or someone you love.
+            Sister-made crochet from Pakistan. Every stitch is a small act of patience —
+            and Yarnie, our assistant, guards the store while she helps you shop.
           </p>
         </div>
 
@@ -31,6 +31,7 @@ export function SiteFooter() {
           <ul className="space-y-2 text-sm">
             <li><Link to="/shop" className="hover:text-primary transition-colors">Shop</Link></li>
             <li><Link to="/custom-order" className="hover:text-primary transition-colors">Custom orders</Link></li>
+            <li><Link to="/guard" className="hover:text-primary transition-colors">Yarnie Guard</Link></li>
             <li><Link to="/cart" className="hover:text-primary transition-colors">Cart</Link></li>
             <li><Link to="/account" className="hover:text-primary transition-colors">My account</Link></li>
           </ul>

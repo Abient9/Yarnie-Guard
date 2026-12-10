@@ -12,6 +12,7 @@ import {
   PanelRight,
   Plus,
   Send,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Square,
@@ -112,10 +113,11 @@ function FormattedBubbleText({ text }: { text: string }) {
 const CUSTOMER_SUGGESTIONS = [
   "Recommend something nice",
   "Track my order",
-  "Show crochet bags",
+  "How do you guard the store?",
 ];
 
 const ADMIN_SUGGESTIONS = [
+  "Run a security check",
   "Today's orders & pending",
   "Trending crochet ideas",
   "Add a new product",
@@ -785,7 +787,7 @@ export function MascotWidget({
             key="yarnie-panel"
             role="dialog"
             aria-modal="false"
-            aria-label="Yarnie Store Assistant"
+            aria-label="Yarnie, shopping assistant and store guard"
             data-testid="yarnie-panel"
             initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
             animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
@@ -796,8 +798,14 @@ export function MascotWidget({
             {/* Header */}
             <div className="flex items-center justify-between gap-3 px-4 py-3 bg-secondary/60 border-b border-border">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="-mt-1 cursor-pointer" title="Poke Yarnie!">
+                <div className="relative -mt-1 cursor-pointer" title="Yarnie — shopping assistant and store guard">
                   <YarnieAvatar state={avatarState} size={40} showPaws />
+                  <span
+                    className="absolute -bottom-0.5 -right-1 grid place-items-center size-4.5 rounded-full bg-[oklch(0.62_0.11_150)] text-white ring-2 ring-card"
+                    title="Store Guard on duty"
+                  >
+                    <ShieldCheck className="size-2.5" />
+                  </span>
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -819,7 +827,7 @@ export function MascotWidget({
                     </span>
                   </div>
                   <p className="text-[11px] text-muted-foreground truncate">
-                    {isAdmin ? "Signed in as Admin" : "Shopping Assistant"}
+                    {isAdmin ? "Admin · Store Guard" : "Shopping Assistant · Store Guard"}
                   </p>
                 </div>
               </div>
@@ -1516,6 +1524,14 @@ export function MascotWidget({
                   <Sparkles className="size-3 text-primary" />
                   Custom
                 </Link>
+                <Link
+                  to="/guard"
+                  onClick={() => setOpen(false)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-background border border-border px-2.5 py-1.5 text-[11px] font-medium hover:border-primary hover:text-primary transition-colors"
+                >
+                  <ShieldCheck className="size-3 text-primary" />
+                  Guard
+                </Link>
                 {isAdmin && (
                   <Link
                     to="/admin/ai-studio"
@@ -1538,7 +1554,7 @@ export function MascotWidget({
           ref={triggerRef}
           type="button"
           onClick={() => setOpen((prev) => !prev)}
-          aria-label={open ? "Close Yarnie assistant" : "Open Yarnie assistant"}
+          aria-label={open ? "Close Yarnie assistant" : "Open Yarnie, shopping assistant and store guard"}
           aria-expanded={open}
           data-testid="yarnie-trigger"
           whileHover={reduceMotion ? undefined : { scale: 1.05 }}
@@ -1550,6 +1566,14 @@ export function MascotWidget({
             <X className="size-5 text-foreground" />
           ) : (
             <YarnieAvatar state={avatarState} size={42} />
+          )}
+          {!open && (
+            <span
+              className="absolute -bottom-0.5 -left-0.5 grid place-items-center size-5 rounded-full bg-[oklch(0.62_0.11_150)] text-white ring-2 ring-card"
+              title="Yarnie Guard on duty"
+            >
+              <ShieldCheck className="size-3" />
+            </span>
           )}
           <span
             className={`absolute -top-0.5 -right-0.5 size-3 rounded-full ring-2 ring-card ${

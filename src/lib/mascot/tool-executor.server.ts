@@ -638,6 +638,34 @@ export async function executeAuthorizedTool(params: {
       return { synced: updated, totalScanned: rows?.length ?? 0 };
     }
 
+    case "runGuardScan": {
+      // Yarnie Guard: admin-only security self-check. v1 runs against the
+      // sandbox shop (clearly labelled); the real-API target swaps in when
+      // the shop's own backend and test accounts are set up.
+      const { runGuardScan } = await import("@/lib/guard/engine");
+      const mode = args.mode === "vulnerable" ? "vulnerable" : "fixed";
+      const report = runGuardScan(mode);
+      return {
+        guard: true,
+        target: "sandbox",
+        mode: report.mode,
+        score: report.score,
+        passedCount: report.passedCount,
+        failedCount: report.failedCount,
+        summary: report.summary,
+        findings: report.results
+          .filter((r) => !r.passed)
+          .map((r) => ({
+            title: r.test.title,
+            severity: r.test.severity,
+            proof: r.proof,
+            explanation: r.test.explanation,
+            fix: r.test.fix,
+          })),
+        note: "Sandbox scan with test data — no real customers or orders were touched. Full detail is in Admin → Guard.",
+      };
+    }
+
     default:
       throw new Error(`Tool ${toolName} is not implemented in live dispatcher.`);
   }

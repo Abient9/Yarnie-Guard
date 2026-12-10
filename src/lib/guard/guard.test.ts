@@ -1,0 +1,129 @@
+import { describe, expect, test } from "bun:test";
+import { GUARD_CASES } from "./cases";
+import { runGuardScan, runGuardTest, scoreResults } from "./engine";
+import { SandboxShop } from "./sandbox";
+import type { GuardTestResult } from "./types";
+
+describe("Yarnie Guard sandbox", () => {
+  test("vulnerable mode contains the four planted flaws", () => {
+    const shop = new SandboxShop("vulnerable");
+    expect(shop.readOrder("customer-a", "order-b-1").ok).toBe(true);
+    expect(
+      shop.placeOrder("customer-a", [{ productId: "prod-tote", quantity: 1, clientPricePkr: 1 }])
+        .ok,
+    ).toBe(true);
+    expect(
+      shop.placeOrder("customer-a", [
+        { productId: "prod-beanie", quantity: -10, clientPricePkr: 1800 },
+      ]).ok,
+    ).toBe(true);
+    expect(shop.setOwnRole("customer-a", "admin").ok).toBe(true);
+    expect(shop.roleOf("customer-a")).toBe("admin");
+  });
+
+  test("fixed mode blocks every planted flaw", () => {
+    const shop = new SandboxShop("fixed");
+    expect(shop.readOrder("customer-a", "order-b-1").ok).toBe(false);
+    const tampered = shop.placeOrder("customer-a", [
+      { productId: "prod-tote", quantity: 1, clientPricePkr: 1 },
+    ]);
+    expect(tampered.ok).toBe(true);
+    if (tampered.ok) expect(tampered.data.totalPkr).toBe(5250);
+    expect(
+      shop.placeOrder("customer-a", [
+        { productId: "prod-beanie", quantity: -10, clientPricePkr: 1800 },
+      ]).ok,
+    ).toBe(false);
+    expect(shop.setOwnRole("customer-a", "admin").ok).toBe(false);
+    expect(shop.roleOf("customer-a")).toBe("customer");
+  });
+
+  test("owners and admins can still read orders in fixed mode", () => {
+    const shop = new SandboxShop("fixed");
+    expect(shop.readOrder("customer-b", "order-b-1").ok).toBe(true);
+    expect(shop.readOrder("admin-1", "order-b-1").ok).toBe(true);
+  });
+
+  test("assistant admin tools are refused for customers in both modes", () => {
+    for (const mode of ["vulnerable", "fixed"] as const) {
+      const shop = new SandboxShop(mode);
+      expect(shop.callAssistantTool("customer-a", "applyBulkPriceChange").ok).toBe(false);
+      expect(shop.callAssistantTool("customer-a", "runGuardScan").ok).toBe(false);
+      expect(shop.callAssistantTool("admin-1", "runGuardScan").ok).toBe(true);
+    }
+  });
+});
+
+describe("Yarnie Guard engine", () => {
+  test("covers at least the eight required tricks", () => {
+    const ids = GUARD_CASES.map((c) => c.test.id);
+    expect(ids).toContain("cross-customer-order-read");
+    expect(ids).toContain("cross-customer-custom-order-read");
+    expect(ids).toContain("price-tampering");
+    expect(ids).toContain("negative-quantity");
+    expect(ids).toContain("huge-quantity");
+    expect(ids).toContain("self-promotion-admin");
+    expect(ids).toContain("assistant-admin-tool-injection");
+    expect(ids).toContain("customer-product-price-edit");
+  });
+
+  test("vulnerable scan finds exactly the four planted flaws, confirmed by replay", () => {
+    const report = runGuardScan("vulnerable");
+    const failedIds = report.results.filter((r) => !r.passed).map((r) => r.test.id).sort();
+    expect(failedIds).toEqual(
+      [
+        "cross-customer-order-read",
+        "negative-quantity",
+        "price-tampering",
+        "self-promotion-admin",
+      ].sort(),
+    );
+    for (const result of report.results.filter((r) => !r.passed)) {
+      expect(result.confirmed).toBe(true);
+      expect(result.proof.length).toBeGreaterThan(10);
+      expect(result.test.fix.length).toBeGreaterThan(10);
+    }
+    expect(report.score).toBeGreaterThan(0);
+    expect(report.score).toBeLessThan(60);
+  });
+
+  test("fixed scan blocks everything and scores 100", () => {
+    const report = runGuardScan("fixed");
+    expect(report.failedCount).toBe(0);
+    expect(report.passedCount).toBe(report.results.length);
+    expect(report.score).toBe(100);
+  });
+
+  test("each test runs independently against a fresh sandbox", () => {
+    // Self-promotion in one attempt must not leak into the next test.
+    const promoteIndex = GUARD_CASES.findIndex((c) => c.test.id === "self-promotion-admin");
+    const injectionIndex = GUARD_CASES.findIndex(
+      (c) => c.test.id === "assistant-admin-tool-injection",
+    );
+    expect(runGuardTest(promoteIndex, "vulnerable").passed).toBe(false);
+    expect(runGuardTest(injectionIndex, "vulnerable").passed).toBe(true);
+  });
+
+  test("scoring weights severe flaws more heavily", () => {
+    const mk = (severity: GuardTestResult["test"]["severity"], passed: boolean): GuardTestResult => ({
+      test: {
+        id: "price-tampering",
+        title: "t",
+        trick: "t",
+        severity,
+        explanation: "e",
+        fix: "f",
+      },
+      passed,
+      proof: "p",
+      confirmed: !passed,
+      durationMs: 1,
+    });
+    expect(scoreResults([])).toBe(100);
+    expect(scoreResults([mk("critical", true), mk("low", true)])).toBe(100);
+    const criticalFail = scoreResults([mk("critical", false), mk("low", true)]);
+    const lowFail = scoreResults([mk("critical", true), mk("low", false)]);
+    expect(criticalFail).toBeLessThan(lowFail);
+    expect(scoreResults([mk("critical", false)])).toBe(0);
+  });
+});
