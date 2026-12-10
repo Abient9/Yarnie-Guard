@@ -1,7 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { GUARD_TEST_CASES } from "./cases";
-import type { GuardHypothesis, GuardScanReport } from "./types";
+import { fixProposalFor, type GuardFixProposal } from "./fix-proposals";
+import type { GuardHypothesis, GuardScanReport, GuardTestId } from "./types";
 
 /**
  * Gemini is Guard's brain: it reads a map of the shop, thinks of cheating
@@ -56,6 +57,7 @@ const HypothesisSchema = z.object({
             "self-promotion-admin",
             "assistant-admin-tool-injection",
             "customer-product-price-edit",
+            "anon-order-read",
           ])
           .optional(),
       }),
@@ -164,5 +166,41 @@ Return JSON only, shape:
     return out;
   } catch {
     return fallback;
+  }
+}
+
+const FixSummarySchema = z.object({ summary: z.string().min(20).max(600) });
+
+/**
+ * Propose the fix for one finding. The proposal itself (title, SQL/patch
+ * body, apply steps) ALWAYS comes from the deterministic template in
+ * fix-proposals.ts — Gemini may only reword the plain-words summary, and
+ * even that falls back to the template on any error. Guard proposes;
+ * an admin reviews and applies. Guard never applies fixes itself.
+ */
+export async function proposeGuardFixWithGemini(
+  testId: GuardTestId,
+  proof?: string,
+): Promise<{ proposal: GuardFixProposal | null; source: "gemini" | "template" }> {
+  const template = fixProposalFor(testId);
+  if (!template) return { proposal: null, source: "template" };
+  if (!isGuardGeminiConfigured()) return { proposal: template, source: "template" };
+  try {
+    const raw = await askGeminiJson(
+      `You are Yarnie Guard. Rewrite the fix summary below in very simple words ` +
+        `for a non-technical shop owner: 2-3 short sentences, say what the fix ` +
+        `does and why it stops the cheating trick. Do NOT include any SQL or code. ` +
+        `Do not change the meaning.\n\n` +
+        `Flaw: ${testId}\n` +
+        (proof ? `Proof it happened: ${proof}\n` : "") +
+        `Fix title: ${template.title}\n` +
+        `Summary to rewrite: ${template.summary}\n\n` +
+        `Return JSON only, shape: {"summary":"the rewritten summary"}`,
+    );
+    const parsed = FixSummarySchema.parse(raw);
+    // Only the summary is Gemini's; body/steps/title stay the template's.
+    return { proposal: { ...template, summary: parsed.summary }, source: "gemini" };
+  } catch {
+    return { proposal: template, source: "template" };
   }
 }

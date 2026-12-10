@@ -6,6 +6,8 @@ import { ScoreRing } from "@/components/guard/score-ring";
 import { Reveal, StaggerGroup, StaggerItem } from "@/components/motion/reveal";
 import { runGuardScan } from "@/lib/guard/engine";
 import { GUARD_TEST_CASES } from "@/lib/guard/cases";
+import { canSeeGuardPanel, guardHomeVariant } from "@/lib/guard/access";
+import { useIsAdmin } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { ProductCard } from "@/components/product-card";
 import { CategoryMarquee } from "@/components/category-marquee";
@@ -61,6 +63,12 @@ export const Route = createFileRoute("/")({
 });
 
 function HomePage() {
+  // Guard controls/scores are admin-only; everyone else sees a plain
+  // "guard on duty" status. Hiding UI is presentation only, not the
+  // security boundary — Guard server functions re-verify the admin role.
+  // While admin status is loading (undefined) this defaults to the
+  // status strip, so the panel never flashes for non-admins.
+  const { data: isAdmin } = useIsAdmin();
   const guardReport = useMemo(() => runGuardScan("fixed"), []);
   const initial = Route.useLoaderData();
   const { data: featured } = useQuery({ ...featuredQueryOptions, initialData: initial.featured });
@@ -120,29 +128,41 @@ function HomePage() {
               </Link>
             </div>
 
-            {/* Yarnie Guard spotlight */}
-            <div className="mt-8 max-w-xl rounded-3xl bg-card/90 ring-1 ring-border shadow-tactile p-5 flex items-center gap-5">
-              <ScoreRing score={guardReport.score} size={92} label="Yarnie Guard sandbox score" />
-              <div className="min-w-0">
-                <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-primary">
-                  <ShieldCheck className="size-3.5" /> Yarnie Guard on duty
-                </p>
-                <p className="font-display text-2xl leading-tight mt-1.5">
-                  Yarnie doesn't just help you shop. She guards the store.
-                </p>
-                <p className="text-xs text-muted-foreground leading-relaxed mt-1.5">
-                  {guardReport.passedCount} cheating tricks tried on a sandbox copy of
-                  the shop — {guardReport.passedCount} blocked.
-                </p>
-                <Link
-                  to="/guard"
-                  className="group inline-flex items-center gap-2 mt-3 min-h-11 bg-foreground text-background rounded-full px-5 font-mono text-[10px] uppercase tracking-widest hover:bg-primary hover:-translate-y-0.5 hover:shadow-tactile transition-all"
-                >
-                  <Play className="size-3.5" /> Watch Guard check
-                  <ArrowRight className="size-3.5 group-hover:translate-x-0.5 transition-transform" />
-                </Link>
+            {/* Yarnie Guard spotlight: full panel for admins only;
+                everyone else just sees that a guard is on duty. */}
+            {guardHomeVariant(isAdmin) === "admin-panel" ? (
+              <div className="mt-8 max-w-xl rounded-3xl bg-card/90 ring-1 ring-border shadow-tactile p-5 flex items-center gap-5">
+                <ScoreRing score={guardReport.score} size={92} label="Yarnie Guard score" />
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-primary">
+                    <ShieldCheck className="size-3.5" /> Yarnie Guard on duty
+                  </p>
+                  <p className="font-display text-2xl leading-tight mt-1.5">
+                    Yarnie doesn't just help you shop. She guards the store.
+                  </p>
+                  <p className="text-xs text-muted-foreground leading-relaxed mt-1.5">
+                    {guardReport.passedCount} cheating tricks tried safely with
+                    test accounts — {guardReport.passedCount} blocked.
+                  </p>
+                  <Link
+                    to="/admin/guard"
+                    className="group inline-flex items-center gap-2 mt-3 min-h-11 bg-foreground text-background rounded-full px-5 font-mono text-[10px] uppercase tracking-widest hover:bg-primary hover:-translate-y-0.5 hover:shadow-tactile transition-all"
+                  >
+                    <Play className="size-3.5" /> Open Guard Center
+                    <ArrowRight className="size-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </Link>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="mt-8 max-w-xl rounded-full bg-card/90 ring-1 ring-border shadow-soft px-5 py-3.5 flex items-center gap-3">
+                <span className="inline-grid place-items-center size-9 shrink-0 rounded-full bg-primary/10 text-primary">
+                  <ShieldCheck className="size-4.5" />
+                </span>
+                <p className="text-sm font-medium leading-snug">
+                  Guard on duty — Yarnie protects this store while she helps you shop.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Yarn Sisters banner */}
@@ -239,18 +259,21 @@ function HomePage() {
                   </h2>
                   <p className="text-sm sm:text-base opacity-85 leading-relaxed mt-4 max-w-xl">
                     Our assistant Yarnie has a second job. She thinks like a
-                    cheater, safely tries the tricks on a sandbox copy of the
-                    shop, and reports every weakness in simple words — before
-                    a real attacker finds it.
+                    cheater, safely tries the tricks with test accounts, and
+                    reports every weakness to the admin in simple words —
+                    before a real attacker finds it. Security checks are
+                    admin-only.
                   </p>
                 </div>
-                <Link
-                  to="/guard"
-                  className="group inline-flex items-center gap-2 min-h-11 bg-primary text-primary-foreground font-mono text-xs uppercase tracking-widest px-6 py-3.5 rounded-full hover:bg-accent hover:text-accent-foreground hover:-translate-y-0.5 hover:shadow-glow transition-all"
-                >
-                  <Play className="size-4" /> Watch her work
-                  <ArrowRight className="size-4 group-hover:translate-x-1 transition-transform" />
-                </Link>
+                {canSeeGuardPanel(isAdmin) && (
+                  <Link
+                    to="/admin/guard"
+                    className="group inline-flex items-center gap-2 min-h-11 bg-primary text-primary-foreground font-mono text-xs uppercase tracking-widest px-6 py-3.5 rounded-full hover:bg-accent hover:text-accent-foreground hover:-translate-y-0.5 hover:shadow-glow transition-all"
+                  >
+                    <Play className="size-4" /> Watch her work
+                    <ArrowRight className="size-4 group-hover:translate-x-1 transition-transform" />
+                  </Link>
+                )}
               </div>
 
               <StaggerGroup className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-10">
@@ -263,7 +286,7 @@ function HomePage() {
                       </h3>
                       <p className="text-xs opacity-75 leading-relaxed mt-2">{test.trick}</p>
                       <p className="font-mono text-[9px] uppercase tracking-widest text-accent mt-4">
-                        Blocked on the patched shop
+                        Watched by Guard
                       </p>
                     </article>
                   </StaggerItem>

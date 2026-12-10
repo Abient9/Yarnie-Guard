@@ -127,3 +127,74 @@ describe("Yarnie Guard engine", () => {
     expect(scoreResults([mk("critical", false)])).toBe(0);
   });
 });
+
+import { canSeeGuardPanel, guardHomeVariant, guardNavVisible } from "./access";
+import { fixProposalFor, ORDER_TOTALS_FIX_SQL } from "./fix-proposals";
+import {
+  classifyReadProbe,
+  classifyTamperProbe,
+  classifyWriteProbe,
+  isPlaceholderConfig,
+  resolveRealProbeConfig,
+} from "./probe-core";
+import { isValidGuardWebhookSecret } from "./webhook";
+
+describe("Guard admin gating", () => {
+  test("only admins see panel, nav and full home panel", () => {
+    expect(canSeeGuardPanel(true)).toBe(true);
+    expect(canSeeGuardPanel(false)).toBe(false);
+    expect(canSeeGuardPanel(undefined)).toBe(false);
+    expect(guardNavVisible(true)).toBe(true);
+    expect(guardNavVisible(false)).toBe(false);
+    expect(guardHomeVariant(true)).toBe("admin-panel");
+    expect(guardHomeVariant(false)).toBe("status-strip");
+    expect(guardHomeVariant(undefined)).toBe("status-strip");
+  });
+});
+
+describe("Real probe classification", () => {
+  test("read probe: rows returned is a flaw, empty/error is blocked", () => {
+    expect(classifyReadProbe(200, [{ id: "x" }]).passed).toBe(false);
+    expect(classifyReadProbe(200, []).passed).toBe(true);
+    expect(classifyReadProbe(403, null).passed).toBe(true);
+  });
+  test("write probe: representation returned is a flaw", () => {
+    expect(classifyWriteProbe(201, [{ id: "x" }]).passed).toBe(false);
+    expect(classifyWriteProbe(200, []).passed).toBe(true);
+    expect(classifyWriteProbe(403, null).passed).toBe(true);
+  });
+  test("tamper probe: total below catalog price is a flaw", () => {
+    expect(classifyTamperProbe(5000, 1).passed).toBe(false);
+    expect(classifyTamperProbe(5000, 5250).passed).toBe(true);
+  });
+  test("placeholder config counts as not configured", () => {
+    expect(isPlaceholderConfig("https://placeholder.supabase.co")).toBe(true);
+    expect(isPlaceholderConfig("placeholder")).toBe(true);
+    const resolved = resolveRealProbeConfig({
+      SUPABASE_URL: "https://placeholder.supabase.co",
+      SUPABASE_PUBLISHABLE_KEY: "placeholder",
+    });
+    expect(resolved.status.configured).toBe(false);
+    expect(resolved.status.missing).toContain("GUARD_TEST_A_EMAIL");
+  });
+});
+
+describe("Fix proposals", () => {
+  test("price tampering proposal carries totals-recompute SQL", () => {
+    const proposal = fixProposalFor("price-tampering");
+    expect(proposal?.kind).toBe("sql");
+    expect(proposal?.body).toContain("guard_sync_order_totals");
+    expect(ORDER_TOTALS_FIX_SQL).toContain("CREATE TRIGGER guard_new_order_totals");
+    expect(proposal?.applySteps.join(" ")).toContain("re-test");
+  });
+});
+
+describe("Guard webhook secret", () => {
+  test("only exact secret passes; missing expected always fails", () => {
+    expect(isValidGuardWebhookSecret("s3cret", "s3cret")).toBe(true);
+    expect(isValidGuardWebhookSecret("wrong", "s3cret")).toBe(false);
+    expect(isValidGuardWebhookSecret("s3cret", undefined)).toBe(false);
+    expect(isValidGuardWebhookSecret(null, "s3cret")).toBe(false);
+    expect(isValidGuardWebhookSecret("", "")).toBe(false);
+  });
+});

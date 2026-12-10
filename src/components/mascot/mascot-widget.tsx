@@ -113,7 +113,7 @@ function FormattedBubbleText({ text }: { text: string }) {
 const CUSTOMER_SUGGESTIONS = [
   "Recommend something nice",
   "Track my order",
-  "How do you guard the store?",
+  "Show me gift ideas",
 ];
 
 const ADMIN_SUGGESTIONS = [
@@ -1524,14 +1524,16 @@ export function MascotWidget({
                   <Sparkles className="size-3 text-primary" />
                   Custom
                 </Link>
-                <Link
-                  to="/guard"
-                  onClick={() => setOpen(false)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-background border border-border px-2.5 py-1.5 text-[11px] font-medium hover:border-primary hover:text-primary transition-colors"
-                >
-                  <ShieldCheck className="size-3 text-primary" />
-                  Guard
-                </Link>
+                {isAdmin && (
+                  <Link
+                    to="/admin/guard"
+                    onClick={() => setOpen(false)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-background border border-border px-2.5 py-1.5 text-[11px] font-medium hover:border-primary hover:text-primary transition-colors"
+                  >
+                    <ShieldCheck className="size-3 text-primary" />
+                    Guard
+                  </Link>
+                )}
                 {isAdmin && (
                   <Link
                     to="/admin/ai-studio"

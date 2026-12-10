@@ -31,6 +31,7 @@ import { Route as AuthenticatedAdminProductsRouteImport } from './routes/_authen
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin.settings'
 import { Route as AuthenticatedCustomOrdersRequestIdRouteImport } from './routes/_authenticated/custom-orders.$requestId'
 import { Route as AuthenticatedOrdersOrderIdRouteImport } from './routes/_authenticated/orders.$orderId'
+import { Route as ApiGuardRescanRouteImport } from './routes/api.guard.rescan'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -150,6 +151,11 @@ const AuthenticatedOrdersOrderIdRoute =
     path: '/orders/$orderId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiGuardRescanRoute = ApiGuardRescanRouteImport.update({
+  id: '/api/guard/rescan',
+  path: '/api/guard/rescan',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/custom-orders/$requestId': typeof AuthenticatedCustomOrdersRequestIdRoute
   '/orders/$orderId': typeof AuthenticatedOrdersOrderIdRoute
+  '/api/guard/rescan': typeof ApiGuardRescanRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
 }
 export interface FileRoutesByTo {
@@ -194,6 +201,7 @@ export interface FileRoutesByTo {
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/custom-orders/$requestId': typeof AuthenticatedCustomOrdersRequestIdRoute
   '/orders/$orderId': typeof AuthenticatedOrdersOrderIdRoute
+  '/api/guard/rescan': typeof ApiGuardRescanRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
 }
 export interface FileRoutesById {
@@ -219,6 +227,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/_authenticated/custom-orders/$requestId': typeof AuthenticatedCustomOrdersRequestIdRoute
   '/_authenticated/orders/$orderId': typeof AuthenticatedOrdersOrderIdRoute
+  '/api/guard/rescan': typeof ApiGuardRescanRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
 }
 export interface FileRouteTypes {
@@ -244,6 +253,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/custom-orders/$requestId'
     | '/orders/$orderId'
+    | '/api/guard/rescan'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -266,6 +276,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/custom-orders/$requestId'
     | '/orders/$orderId'
+    | '/api/guard/rescan'
     | '/admin'
   id:
     | '__root__'
@@ -290,6 +301,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/settings'
     | '/_authenticated/custom-orders/$requestId'
     | '/_authenticated/orders/$orderId'
+    | '/api/guard/rescan'
     | '/_authenticated/admin/'
   fileRoutesById: FileRoutesById
 }
@@ -302,6 +314,7 @@ export interface RootRouteChildren {
   GuardRoute: typeof GuardRoute
   ShopSlugRoute: typeof ShopSlugRoute
   ShopIndexRoute: typeof ShopIndexRoute
+  ApiGuardRescanRoute: typeof ApiGuardRescanRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -460,6 +473,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOrdersOrderIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/guard/rescan': {
+      id: '/api/guard/rescan'
+      path: '/api/guard/rescan'
+      fullPath: '/api/guard/rescan'
+      preLoaderRoute: typeof ApiGuardRescanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -519,6 +539,7 @@ const rootRouteChildren: RootRouteChildren = {
   GuardRoute: GuardRoute,
   ShopSlugRoute: ShopSlugRoute,
   ShopIndexRoute: ShopIndexRoute,
+  ApiGuardRescanRoute: ApiGuardRescanRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

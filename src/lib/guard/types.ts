@@ -9,6 +9,9 @@
 
 export type GuardMode = "vulnerable" | "fixed";
 
+/** How a scan was started. */
+export type GuardTriggerSource = "manual" | "realtime" | "manual-demo" | "webhook";
+
 export type GuardSeverity = "critical" | "high" | "medium" | "low";
 
 export type GuardTestId =
@@ -19,7 +22,8 @@ export type GuardTestId =
   | "huge-quantity"
   | "self-promotion-admin"
   | "assistant-admin-tool-injection"
-  | "customer-product-price-edit";
+  | "customer-product-price-edit"
+  | "anon-order-read";
 
 export interface GuardTestCase {
   id: GuardTestId;
@@ -47,7 +51,10 @@ export interface GuardTestResult {
 
 export interface GuardScanReport {
   mode: GuardMode;
-  target: "sandbox";
+  target: "sandbox" | "live";
+  triggerSource?: GuardTriggerSource;
+  /** e.g. "product updated" for realtime-triggered scans. */
+  changeSummary?: string;
   startedAt: string;
   finishedAt: string;
   results: GuardTestResult[];

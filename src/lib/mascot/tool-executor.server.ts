@@ -147,7 +147,8 @@ export async function executeAuthorizedTool(params: {
       if (error) throw new Error(error.message);
       const product = rows?.[0];
       if (!product) return { added: false, message: "Product not found." };
-      if (product.stock <= 0) return { added: false, message: `${product.name} is currently out of stock.` };
+      if (product.stock <= 0)
+        return { added: false, message: `${product.name} is currently out of stock.` };
 
       return {
         added: true,
@@ -197,7 +198,8 @@ export async function executeAuthorizedTool(params: {
           .eq("order_number", orderNumber)
           .maybeSingle();
         if (error) throw new Error(error.message);
-        if (!order) return { found: false, message: `No order ${orderNumber} found on your account.` };
+        if (!order)
+          return { found: false, message: `No order ${orderNumber} found on your account.` };
         return { found: true, order };
       }
 
@@ -215,7 +217,9 @@ export async function executeAuthorizedTool(params: {
       const parsed = z
         .object({
           contactName: z.string().min(2).max(120),
-          contactPhone: z.string().regex(/^(\+92|0)3\d{9}$/, "Valid PK mobile number required (03XXXXXXXXX)"),
+          contactPhone: z
+            .string()
+            .regex(/^(\+92|0)3\d{9}$/, "Valid PK mobile number required (03XXXXXXXXX)"),
           description: z.string().min(5).max(1500),
           size: z.string().max(80).optional(),
           color: z.string().max(80).optional(),
@@ -311,7 +315,9 @@ export async function executeAuthorizedTool(params: {
         categoryId = cat?.id ?? null;
       }
 
-      const finalSlug = parsed.slug ? slugifyName(parsed.slug) : `${slugifyName(parsed.name)}-${Date.now().toString(36).slice(-4)}`;
+      const finalSlug = parsed.slug
+        ? slugifyName(parsed.slug)
+        : `${slugifyName(parsed.name)}-${Date.now().toString(36).slice(-4)}`;
       const { data: product, error } = await supabase
         .from("products")
         .insert({
@@ -417,10 +423,7 @@ export async function executeAuthorizedTool(params: {
         catId = cat?.id ?? null;
       }
 
-      let req = supabase
-        .from("products")
-        .select("id, price")
-        .eq("is_active", true);
+      let req = supabase.from("products").select("id, price").eq("is_active", true);
       if (catId) req = req.eq("category_id", catId);
 
       const { data: products, error } = await req;
@@ -449,7 +452,9 @@ export async function executeAuthorizedTool(params: {
       const limit = Math.min(30, Math.max(1, Number(args.limit) || 15));
       let req = supabase
         .from("orders")
-        .select("id, order_number, status, payment_method, payment_status, total, shipping_name, shipping_city, created_at")
+        .select(
+          "id, order_number, status, payment_method, payment_status, total, shipping_name, shipping_city, created_at",
+        )
         .order("created_at", { ascending: false })
         .limit(limit);
       if (status) {
@@ -465,7 +470,14 @@ export async function executeAuthorizedTool(params: {
         .object({
           orderNumber: z.string().min(3).max(40).optional(),
           orderId: z.string().uuid().optional(),
-          status: z.enum(["pending", "confirmed", "in_progress", "shipped", "delivered", "cancelled"]),
+          status: z.enum([
+            "pending",
+            "confirmed",
+            "in_progress",
+            "shipped",
+            "delivered",
+            "cancelled",
+          ]),
         })
         .refine((v) => Boolean(v.orderNumber || v.orderId), {
           message: "Provide orderNumber or orderId.",
@@ -533,7 +545,8 @@ export async function executeAuthorizedTool(params: {
 
       const updates: Database["public"]["Tables"]["products"]["Update"] = {};
       if (parsed.newName !== undefined) updates.name = parsed.newName;
-      else if (parsed.name !== undefined && (parsed.productId || parsed.slug)) updates.name = parsed.name;
+      else if (parsed.name !== undefined && (parsed.productId || parsed.slug))
+        updates.name = parsed.name;
       if (parsed.pricePkr !== undefined) updates.price = parsed.pricePkr;
       if (parsed.stock !== undefined) updates.stock = parsed.stock;
       if (parsed.description !== undefined) updates.description = parsed.description;
@@ -639,15 +652,29 @@ export async function executeAuthorizedTool(params: {
     }
 
     case "runGuardScan": {
-      // Yarnie Guard: admin-only security self-check. v1 runs against the
-      // sandbox shop (clearly labelled); the real-API target swaps in when
-      // the shop's own backend and test accounts are set up.
-      const { runGuardScan } = await import("@/lib/guard/engine");
-      const mode = args.mode === "vulnerable" ? "vulnerable" : "fixed";
-      const report = runGuardScan(mode);
+      // Yarnie Guard: admin-only security self-check against the REAL
+      // shop API, using dedicated Guard test accounts A/B. If the real
+      // backend/test accounts are not configured yet, say so plainly —
+      // never present sandbox training results as a real scan.
+      const { getRealProbeConfigStatus, runRealProbes } =
+        await import("@/lib/guard/real-probes.server");
+      const status = getRealProbeConfigStatus();
+      if (!status.configured) {
+        return {
+          guard: true,
+          configured: false,
+          target: "live",
+          missing: status.missing,
+          summary:
+            "I can't run a real Guard scan yet — the shop backend / Guard test accounts are not configured on the server, so there is no live API for me to test honestly. I won't pretend a sandbox result is the real store.",
+          note: `Missing server configuration: ${status.missing.join(", ")}. Once the real Supabase backend and Guard test accounts A/B are set up, ask me again and I'll test the live shop. (The Admin Guard Center also has a clearly-labelled sandbox training demo.)`,
+        };
+      }
+      const report = await runRealProbes(fetch, { triggerSource: "manual" });
       return {
         guard: true,
-        target: "sandbox",
+        configured: true,
+        target: "live",
         mode: report.mode,
         score: report.score,
         passedCount: report.passedCount,
@@ -659,10 +686,13 @@ export async function executeAuthorizedTool(params: {
             title: r.test.title,
             severity: r.test.severity,
             proof: r.proof,
+            confirmed: r.confirmed,
             explanation: r.test.explanation,
             fix: r.test.fix,
           })),
-        note: "Sandbox scan with test data — no real customers or orders were touched. Full detail is in Admin → Guard.",
+        skipped: report.skipped,
+        cleanupNotes: report.cleanupNotes,
+        note: "Real scan of the live shop API using Guard test accounts A/B — no real customers were touched, and probe orders are labelled GUARD TEST - DELETE. Full detail, fix proposals and re-test are in Admin → Guard.",
       };
     }
 

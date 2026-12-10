@@ -2,11 +2,13 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { ShoppingBag, User as UserIcon, Home, Sparkles, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useCart } from "@/hooks/use-cart";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuth, useIsAdmin } from "@/hooks/use-auth";
+import { guardNavVisible } from "@/lib/guard/access";
 
 export function MobileBottomNav() {
   const { totalItems } = useCart();
   const { user } = useAuth();
+  const { data: isAdmin } = useIsAdmin();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   const isActive = (path: string) =>
@@ -20,7 +22,9 @@ export function MobileBottomNav() {
       <NavBtn to="/" active={isActive("/")} label="Home" icon={<Home className="size-5" />} />
       <NavBtn to="/shop" active={isActive("/shop")} label="Shop" icon={<ShoppingBag className="size-5" />} />
       <NavBtn to="/custom-order" active={isActive("/custom-order")} label="Custom" icon={<Sparkles className="size-5" />} />
-      <NavBtn to="/guard" active={isActive("/guard")} label="Guard" icon={<ShieldCheck className="size-5" />} />
+      {guardNavVisible(isAdmin) && (
+        <NavBtn to="/admin/guard" active={isActive("/admin/guard")} label="Guard" icon={<ShieldCheck className="size-5" />} />
+      )}
       <NavBtn
         to={user ? "/account" : "/auth"}
         active={isActive("/account") || isActive("/auth")}

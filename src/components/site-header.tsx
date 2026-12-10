@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useCart } from "@/hooks/use-cart";
 import { useAuth, useIsAdmin } from "@/hooks/use-auth";
 import { NotificationBell } from "@/components/notification-bell";
+import { guardNavVisible } from "@/lib/guard/access";
 import logoAsset from "@/assets/logo-round.jpeg";
 
 export function SiteHeader() {
@@ -47,7 +48,7 @@ export function SiteHeader() {
           <HeaderLink to="/" exact>Home</HeaderLink>
           <HeaderLink to="/shop">Shop</HeaderLink>
           <HeaderLink to="/custom-order">Custom</HeaderLink>
-          <HeaderLink to="/guard">Guard</HeaderLink>
+          {guardNavVisible(isAdmin) && <HeaderLink to="/admin/guard">Guard</HeaderLink>}
           {user && <HeaderLink to="/account">Account</HeaderLink>}
           {isAdmin && (
             <Link

@@ -1,8 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { Instagram, Mail, MapPin, Heart } from "lucide-react";
 import logoAsset from "@/assets/logo-round.jpeg";
+import { useIsAdmin } from "@/hooks/use-auth";
+import { guardNavVisible } from "@/lib/guard/access";
 
 export function SiteFooter() {
+  const { data: isAdmin } = useIsAdmin();
   return (
     <footer className="mt-20 border-t border-border bg-card">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 grid gap-10 md:grid-cols-4">
@@ -31,7 +34,9 @@ export function SiteFooter() {
           <ul className="space-y-2 text-sm">
             <li><Link to="/shop" className="hover:text-primary transition-colors">Shop</Link></li>
             <li><Link to="/custom-order" className="hover:text-primary transition-colors">Custom orders</Link></li>
-            <li><Link to="/guard" className="hover:text-primary transition-colors">Yarnie Guard</Link></li>
+            {guardNavVisible(isAdmin) && (
+              <li><Link to="/admin/guard" className="hover:text-primary transition-colors">Yarnie Guard</Link></li>
+            )}
             <li><Link to="/cart" className="hover:text-primary transition-colors">Cart</Link></li>
             <li><Link to="/account" className="hover:text-primary transition-colors">My account</Link></li>
           </ul>
